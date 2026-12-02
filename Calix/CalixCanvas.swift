@@ -292,7 +292,11 @@ struct CampusSyncStatus: View {
                     .padding(18)
                     .vesperSurface()
                 }
-                Button("중단", action: cancel).font(.body.weight(.semibold)).frame(minHeight: 44)
+                Button(action: cancel) {
+                    Text("중단").font(.body.weight(.semibold)).padding(.horizontal, 18).frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .background(.primary.opacity(0.08), in: Capsule())
             }
             .multilineTextAlignment(.center)
             .foregroundStyle(.primary)

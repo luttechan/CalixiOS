@@ -434,14 +434,23 @@ struct CalixEvents: View {
     }
 
     private var kindFilters: some View {
-        ScrollView(.horizontal) {
+        ViewThatFits(in: .horizontal) {
             HStack(spacing: 8) {
-                kindFilter("전체", value: nil)
-                ForEach(EventKind.allCases) { value in kindFilter(LocalizedStringKey(value.rawValue), value: value) }
+                filterOptions
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], alignment: .leading, spacing: 8) {
+                filterOptions
             }
         }
-        .scrollIndicators(.hidden)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("일정 종류"))
+    }
+
+    @ViewBuilder private var filterOptions: some View {
+        kindFilter("전체", value: nil)
+        ForEach(EventKind.allCases) { value in kindFilter(LocalizedStringKey(value.rawValue), value: value) }
     }
 
     private func kindFilter(_ label: LocalizedStringKey, value: EventKind?) -> some View {
@@ -449,6 +458,8 @@ struct CalixEvents: View {
         return Button { kind = value } label: {
             Text(label)
                 .font(.subheadline.weight(selected ? .semibold : .medium))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(selected ? (library.data.preferences.theme.forcesDark ? Color.black : .white) : .primary)
                 .padding(.horizontal, 16)
                 .frame(minHeight: 44)

@@ -292,6 +292,7 @@ private struct JournalTextArea: UIViewRepresentable {
 
 private struct CalixStudy: View {
     let library: CalixLibrary
+    @Environment(\.locale) private var locale
     @State private var minutes = 25
 
     var body: some View {
@@ -321,7 +322,8 @@ private struct CalixStudy: View {
                 Section("이번 주 집중 기록") {
                     LabeledContent("합계", value: "\(sessions.reduce(0) { $0 + $1.seconds } / 60)분")
                     ForEach(sessions) { row in
-                        LabeledContent(row.started.formatted(.dateTime.month().day().hour().minute()), value: "\(row.seconds / 60)분 \(row.seconds % 60)초")
+                        LabeledContent(row.started.formatted(.dateTime.month().day().hour().minute().locale(locale)),
+                                       value: "\(row.seconds / 60)분 \(row.seconds % 60)초")
                     }
                 }
             }
