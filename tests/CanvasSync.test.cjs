@@ -235,6 +235,34 @@ test("applies the current assignment due date before the older cached submission
     assert.equal(course.assignments[0].done, true);
 });
 
+test("uses the documented group request on a different course and keeps identical IDs course-scoped", async () => {
+    const calls = [];
+    const fetch = async url => {
+        let data = [];
+        const path = url.pathname;
+        if (path.endsWith("/profile")) data = { id: 13 };
+        if (path === "/api/v1/courses") data = [{id:42,name:"First"}, {id:43,name:"Second"}];
+        if (path.endsWith("/assignment_groups")) {
+            const course = Number(path.split("/")[4]);
+            const schoolOptions = url.searchParams.has("exclude_response_fields[]");
+            calls.push([course, schoolOptions]);
+            if (course === 43 && schoolOptions) return {ok:false,status:422};
+            if (course === 43) {
+                assert.deepEqual(url.searchParams.getAll("include[]"), ["assignments"]);
+                assert.equal(url.searchParams.get("override_assignment_dates"), "true");
+            }
+            data = [{assignments:[{id:4,name:"Course task",due_at:course === 42 ? "2026-12-08T14:59:00Z" : "2026-12-10T14:59:00Z"}]}];
+        }
+        return {ok:true,headers:new Headers(),text:async () => JSON.stringify(data)};
+    };
+    const result = await run("13", false, fetch);
+    assert.deepEqual(calls, [[42,true], [43,true], [43,false]]);
+    assert.deepEqual(result.courses.map(course => course.assignments.map(row => [row.id,row.due])), [
+        [["canvas:42:assignment:4","2026-12-08T14:59:00.000Z"]],
+        [["canvas:43:assignment:4","2026-12-10T14:59:00.000Z"]],
+    ]);
+});
+
 test("prefers the signed-in course calendar over a module's duplicate due date", async () => {
     const due = "2026-12-08T14:59:00.000Z";
     const overrides = {

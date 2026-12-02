@@ -317,9 +317,11 @@ const recoverCalendar = async courseIDs => {
 
 const readAssignments = async (base) => {
     const assignmentQuery = "exclude_response_fields[]=description&override_assignment_dates=true&per_page=100";
+    const groupPath = base + "/assignment_groups?";
+    const groupDates = "override_assignment_dates=true&per_page=50";
     // Match the requests emitted by the school's assignment index.
     const groupQuery = "exclude_response_fields[]=description&exclude_response_fields[]=rubric" +
-        "&include[]=assignments&include[]=discussion_topic&override_assignment_dates=true&per_page=50";
+        "&include[]=assignments&include[]=discussion_topic&" + groupDates;
     const referrer = location.origin + base.replace("/api/v1", "") + "/assignments";
     const records = new Map();
     const put = rows => {
@@ -335,9 +337,26 @@ const readAssignments = async (base) => {
     };
     let truncated = false;
     const partial = () => { truncated = true; };
+    const readGroups = async () => {
+        let incomplete = false;
+        const captured = await list(groupPath + groupQuery, () => { incomplete = true; }, referrer)
+            .catch(reason => {
+                if (!["HTTP_400", "HTTP_422", "AUTH_REQUIRED", "INVALID_LIST"].includes(reason?.message)) throw reason;
+                return null;
+            });
+        if (captured && !incomplete) return captured;
+        try {
+            const standard = await list(groupPath + "include[]=assignments&" + groupDates, partial, referrer);
+            return [...(captured ?? []), ...standard];
+        } catch (reason) {
+            if (!captured) throw reason;
+            partial();
+            return captured;
+        }
+    };
     const [flat, groups] = await Promise.allSettled([
         list(base + "/assignments?include[]=submission&" + assignmentQuery, partial, referrer),
-        list(base + "/assignment_groups?" + groupQuery, partial, referrer),
+        readGroups(),
     ]);
     if (flat.status === "fulfilled") put(flat.value);
     if (groups.status === "fulfilled") put(groups.value.flatMap(group => Array.isArray(group.assignments) ? group.assignments : []));
