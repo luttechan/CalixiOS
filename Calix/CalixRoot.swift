@@ -125,7 +125,7 @@ private struct CalixSchoolProfileSetup: View {
 }
 
 private struct VesperThemeKey: EnvironmentKey { static let defaultValue = CalixTheme.aurora }
-private extension EnvironmentValues {
+extension EnvironmentValues {
     var vesperTheme: CalixTheme {
         get { self[VesperThemeKey.self] }
         set { self[VesperThemeKey.self] = newValue }

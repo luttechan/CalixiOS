@@ -409,39 +409,8 @@ private struct CalixSettings: View {
                 Toggle("시간표 잠금", isOn: lockSetting(\.lockTimetable))
                     .tint(theme.accent)
             }
-            Section("알림") {
-                Toggle("마감 알림", isOn: Binding(get: { library.data.preferences.notify }, set: { enabled in Task { await library.setReminders(enabled) } }))
-                    .tint(theme.accent)
-                if library.data.preferences.notify {
-                    Toggle("일반 마감", isOn: optionalSetting(\.standardReminders, default: true))
-                        .tint(theme.accent)
-                    if library.data.preferences.standardReminders != false {
-                        Stepper("\(library.data.preferences.standardDays ?? 1)일 전", value: optionalSetting(\.standardDays, default: 1), in: 1...30)
-                    }
-                    Toggle("긴급 마감", isOn: optionalSetting(\.urgentReminders, default: true))
-                        .tint(theme.accent)
-                    if library.data.preferences.urgentReminders != false {
-                        Picker("긴급 알림 시점", selection: optionalSetting(\.urgentMinutes, default: 60)) {
-                            ForEach(Array(Set([10, 30, 60, 120, 180, 300, library.data.preferences.urgentMinutes ?? 60])).sorted(), id: \.self) { minutes in
-                                Text(minutes % 60 == 0 ? "\(minutes / 60)시간 전" : "\(minutes)분 전").tag(minutes)
-                            }
-                        }
-                    }
-                    Toggle("알림 소리", isOn: setting(\.notifySound))
-                        .tint(theme.accent)
-                }
-            }
-            Section("학교 계정") {
-                NavigationLink { CalixCanvas(library: library) } label: {
-                    Label("학교 동기화", systemImage: "arrow.triangle.2.circlepath")
-                }
-                Toggle("출결 동기화", isOn: optionalSetting(\.syncAttendance, default: library.data.preferences.showAttendance))
-                    .tint(theme.accent)
-                Button { confirmSignOut = true } label: { Label("로그아웃", systemImage: "rectangle.portrait.and.arrow.right") }
-                if signingOut { ProgressView("로그아웃 중") }
-                if signedOut { Label("로그아웃했습니다.", systemImage: "checkmark.circle").font(.subheadline) }
-            }
-            .disabled(signingOut)
+            notificationSection
+            schoolSection
             Section("데이터 관리") {
                 Button("iOS 데이터 백업") { exportBackup() }
                 Button("Calix 백업 가져오기") { backupImport = true }
@@ -488,6 +457,45 @@ private struct CalixSettings: View {
         }
         .alert("Calix Vesper \(Self.version)", isPresented: $about) { Button("닫기", role: .cancel) {} }
         message: { Text("Lutein Studio") }
+    }
+
+    private var notificationSection: some View {
+        Section("알림") {
+            Toggle("마감 알림", isOn: Binding(get: { library.data.preferences.notify }, set: { enabled in Task { await library.setReminders(enabled) } }))
+                .tint(theme.accent)
+            if library.data.preferences.notify {
+                Toggle("일반 마감", isOn: optionalSetting(\.standardReminders, default: true))
+                    .tint(theme.accent)
+                if library.data.preferences.standardReminders != false {
+                    Stepper("\(library.data.preferences.standardDays ?? 1)일 전", value: optionalSetting(\.standardDays, default: 1), in: 1...30)
+                }
+                Toggle("긴급 마감", isOn: optionalSetting(\.urgentReminders, default: true))
+                    .tint(theme.accent)
+                if library.data.preferences.urgentReminders != false {
+                    Picker("긴급 알림 시점", selection: optionalSetting(\.urgentMinutes, default: 60)) {
+                        ForEach(Array(Set([10, 30, 60, 120, 180, 300, library.data.preferences.urgentMinutes ?? 60])).sorted(), id: \.self) { minutes in
+                            Text(minutes % 60 == 0 ? "\(minutes / 60)시간 전" : "\(minutes)분 전").tag(minutes)
+                        }
+                    }
+                }
+                Toggle("알림 소리", isOn: setting(\.notifySound))
+                    .tint(theme.accent)
+            }
+        }
+    }
+
+    private var schoolSection: some View {
+        Section("학교 계정") {
+            NavigationLink { CalixCanvas(library: library) } label: {
+                Label("학교 동기화", systemImage: "arrow.triangle.2.circlepath")
+            }
+            Toggle("출결 동기화", isOn: optionalSetting(\.syncAttendance, default: library.data.preferences.showAttendance))
+                .tint(theme.accent)
+            Button { confirmSignOut = true } label: { Label("로그아웃", systemImage: "rectangle.portrait.and.arrow.right") }
+            if signingOut { ProgressView("로그아웃 중") }
+            if signedOut { Label("로그아웃했습니다.", systemImage: "checkmark.circle").font(.subheadline) }
+        }
+        .disabled(signingOut)
     }
 
     static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0" }
