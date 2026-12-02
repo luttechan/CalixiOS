@@ -311,12 +311,13 @@ private struct VesperEventRows: View {
     let library: CalixLibrary
     var now: Date? = nil
     var showsCourse = true
+    var showsOverdue = true
 
     var body: some View {
         VStack(spacing: 0) {
             ForEach(events) { event in
                 if event.id != events.first?.id { Divider().padding(.leading, 57) }
-                EventLink(id: event.id, library: library, now: now, showsCourse: showsCourse)
+                EventLink(id: event.id, library: library, now: now, showsCourse: showsCourse, showsOverdue: showsOverdue)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 9)
             }
@@ -455,7 +456,7 @@ struct CalixEvents: View {
                     }
                     if !items.isEmpty {
                         VesperSection(title: LocalizedStringKey(group.rawValue)) {
-                            VesperEventRows(events: items, library: library, now: context.date)
+                            VesperEventRows(events: items, library: library, now: context.date, showsOverdue: group != .overdue)
                         }
                     }
                 }
@@ -485,6 +486,8 @@ struct EventLink: View {
     let library: CalixLibrary
     var card = false
     var now: Date? = nil
+    var showsCourse = true
+    var showsOverdue = true
 
     var body: some View {
         if let event = library.data.events.first(where: { $0.id == id }) {
@@ -530,12 +533,10 @@ struct EventLink: View {
         }
     }
 
-    var showsCourse = true
-
     @ViewBuilder private func deadlineText(_ deadline: Date, done: Bool) -> some View {
         Text(deadline.formatted(.dateTime.month().day().hour().minute().locale(locale)))
             .foregroundStyle(.secondary)
-        if !done {
+        if !done, showsOverdue || deadline > (now ?? .now) {
             EventDeadlineClock(deadline: deadline, now: now)
                 .foregroundStyle(library.data.preferences.theme.accent)
         }

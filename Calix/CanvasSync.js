@@ -26,7 +26,8 @@ const request = async (path, learning = false, validator = null, timeout = 12000
         const body = await res.text();
         if (body.length > 8000000) throw Error("RESPONSE_TOO_LARGE");
         const etag = res.headers.get("ETag");
-        return { data: markup ? body : parse(body), next: res.headers.get("Link")?.match(/<([^>]+)>\s*;\s*rel\s*=\s*(?:"next"|next)(?=\s*(?:[,;]|$))/i)?.[1],
+        const next = res.headers.get("Link")?.match(/<([^>]+)>\s*;\s*rel\s*=\s*(?:"next"|next)(?=\s*(?:[,;]|$))/i)?.[1];
+        return { data: markup ? body : parse(body), next: next && new URL(next, url).href,
             validator: etag && /^"[^"\r\n]{1,250}"$/.test(etag) ? etag : null };
     } finally { clearTimeout(timer); }
 };
@@ -496,9 +497,10 @@ const gather = async (row) => {
         })(),
         includeAttendance ? readAttendance(name, courseID, learning, attendanceItems) : Promise.resolve(null),
         (async () => {
+            let incomplete = false;
             const rich = ownSubmissions(await list(submissionPath + "&include[]=submission_comments&include[]=rubric_assessment",
-                () => {}, assignmentPage).catch(() => []));
-            if (rich.length && rich.every(row => date(row.cached_due_date))) return rich;
+                () => { incomplete = true; }, assignmentPage).catch(() => []));
+            if (!incomplete && rich.length && rich.every(row => date(row.cached_due_date))) return rich;
             const plain = ownSubmissions(await list(submissionPath, () => {}, assignmentPage).catch(() => []));
             const byAssignment = new Map(rich.map(row => [id(row.assignment_id), row]));
             for (const row of plain) {
@@ -653,7 +655,7 @@ for (const course of output) {
         }
     }
     if (assignments.size) course.assignments = [...assignments.values()].map(({moduleDue, ...row}) =>
-        !row.due && moduleDue ? {...row, due: moduleDue, dueKnown: true} : row);
+        !row.due && !row.dueKnown && moduleDue ? {...row, due: moduleDue, dueKnown: true} : row);
 }
 publishProgress("saving");
 return JSON.stringify({ owner, courses: output, deadlineReport: {

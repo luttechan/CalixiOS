@@ -199,6 +199,25 @@ test("retries the school assignment page's basic submissions request when option
     assert.deepEqual(course.assignments.map(row => [row.id, row.due, row.dueKnown]), [["canvas:42:assignment:4", due, true]]);
 });
 
+test("keeps first-page feedback and fills dates after a relative second submission page fails", async () => {
+    const assignments = "/api/v1/courses/42/assignments";
+    const submissions = "/api/v1/courses/42/students/submissions";
+    const date = "2026-12-08T14:59:00.000Z";
+    const overrides = { [assignments]: [{id:4,name:"First task"}, {id:5,name:"Second task"}] };
+    const fetch = (url, options) => {
+        if (url.pathname !== submissions) return transport({overrides})(url, options);
+        if (url.searchParams.get("page") === "2") return {status:403,ok:false};
+        const first = {assignment_id:4,user_id:13,cached_due_date:date,submission_comments:[{comment:"Feedback"}]};
+        const second = {assignment_id:5,user_id:13,cached_due_date:date};
+        const rich = url.searchParams.has("include[]");
+        const headers = new Headers(rich ? {Link:'<?page=2> ; REL = next'} : {});
+        return {ok:true,headers,text:async () => JSON.stringify(rich ? [first] : [first,second])};
+    };
+    const [course] = (await run("13", false, fetch)).courses;
+    assert.deepEqual(course.assignments.map(item => item.due), [date,date]);
+    assert.equal(course.assignments[0].feedback, "Feedback");
+});
+
 test("applies the current assignment due date before the older cached submission date", async () => {
     const due = "2026-12-08T14:59:00.000Z";
     const overrides = {

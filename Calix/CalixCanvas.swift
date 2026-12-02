@@ -330,7 +330,7 @@ struct CalixCanvas: View {
 }
 
 struct CanvasSnapshot: Decodable {
-    static let deadlineRevision = 5
+    static let deadlineRevision = 4
     static func script() throws -> String {
         let files = ["CanvasModules", "CanvasSync"]
         return try files.map { file in
