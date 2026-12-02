@@ -25,6 +25,7 @@ struct CalixEvent: Codable, Identifiable, Equatable {
     var auroraCategory: String? = nil
     var auroraColor: String? = nil
     var deadlineKnown: Bool? = nil
+    var completionKnown: Bool? = nil
 
     var deadlineUnconfirmed: Bool { remote && due == nil && deadlineKnown != true }
 }

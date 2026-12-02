@@ -115,6 +115,8 @@ struct AuroraLinkState: Codable {
     var lastSync: Date?
     var conflicts = 0
     var nickname: NicknameAnchor?
+    var schoolDeadlineOwner: String?
+    var schoolDeadlines: [String: Date]?
 }
 
 struct AuroraSnapshot: Decodable {
@@ -127,6 +129,7 @@ struct AuroraSnapshot: Decodable {
         let id, title, course, kind, note: String
         let due, url, status, feedback: String?
         let done: Bool
+        let completionKnown: Bool?
     }
     struct Attendance: Decodable {
         let id, course, title, status: String
@@ -139,6 +142,7 @@ struct AuroraSnapshot: Decodable {
     let owner, mainTerm: String
     let timetableColors: AuroraTimetableColors?
     let nickname: String?
+    let schoolRevision: Int?
 }
 
 struct AuroraOffer: Encodable {
@@ -154,12 +158,15 @@ struct AuroraOffer: Encodable {
         let id, title, course: String
         let due, url, status: String?
         let done: Bool
+        let completionKnown: Bool
     }
     let receipt, name: String
     let changes: [String: [String: Change]]
     var schoolOwner: String? = nil
     var nickname: Nickname? = nil
     var school: [School]? = nil
+    var schoolRevision: Int? = nil
+    var schoolDueBases: [String: String]? = nil
 }
 
 enum AuroraCodec {
@@ -189,6 +196,10 @@ enum AuroraCodec {
         if let date = formatter.date(from: value) { return date }
         formatter.formatOptions = [.withInternetDateTime]
         return formatter.date(from: value) ?? dayFormatter.date(from: value)
+    }
+
+    static func schoolStamp(_ due: Date) -> String {
+        due.ISO8601Format(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
     }
 
     private static var dayFormatter: DateFormatter {
@@ -304,24 +315,31 @@ enum AuroraWorkspace {
         let school = !extended || data.canvasID == nil ? nil : data.events.compactMap { item -> AuroraOffer.School? in
             guard item.remote, item.id.range(of: "^canvas:[0-9]{1,18}:(assignment|video):[A-Za-z0-9_-]{1,100}$",
                                              options: .regularExpression) != nil else { return nil }
-            let due = item.due?.ISO8601Format()
+            let due = item.due.map(AuroraCodec.schoolStamp)
             return .init(id: item.id, title: String(item.title.prefix(500)), course: String(item.course.prefix(200)),
                          due: due, url: item.url?.absoluteString, status: item.syncStatus,
-                         done: item.done && item.manualCompletion == nil && item.syncStatus != "unverified")
+                         done: item.done && item.manualCompletion == nil && item.syncStatus != "unverified",
+                         completionKnown: item.manualCompletion == nil && item.syncStatus != "unverified" && (item.completionKnown ?? item.done))
+        }
+        let owner = data.canvasID ?? data.auroraSchoolOwner
+        let deadlines = link.schoolDeadlineOwner == owner ? (link.schoolDeadlines ?? [:]) : [:]
+        let bases = (school ?? []).reduce(into: [String: String]()) { result, row in
+            if let due = deadlines[row.id] { result[row.id] = AuroraCodec.schoolStamp(due) }
         }
         return AuroraOffer(receipt: receipt, name: name, changes: changes,
-                           schoolOwner: data.canvasID ?? data.auroraSchoolOwner,
+                           schoolOwner: owner,
                            nickname: edited ? .init(value: nickname, base: link.nickname?.aurora) : nil,
-                           school: school)
+                           school: school, schoolRevision: extended ? 1 : nil, schoolDueBases: extended ? bases : nil)
     }
 
     static func apply(_ snapshot: AuroraSnapshot, baseline: Entries, baselineNickname: String? = nil, extended: Bool = true,
+                      baselineSchool: [String: CalixEvent]? = nil,
                       data: inout CalixData, link: inout AuroraLinkState) {
         let before = collect(data, link)
-        mergeSchool(snapshot, data: &data)
+        var conflicts = Set(snapshot.conflicts)
+        mergeSchool(snapshot, baseline: baselineSchool, data: &data, link: &link, conflicts: &conflicts)
         if let colors = snapshot.timetableColors { data.auroraTimetableColors = colors }
         let matchingSchool = !snapshot.owner.isEmpty && (data.canvasID ?? data.auroraSchoolOwner) == snapshot.owner
-        var conflicts = Set(snapshot.conflicts)
         if let nickname = snapshot.nickname, !conflicts.contains("profile/nickname") {
             if let baselineNickname, data.preferences.nickname != baselineNickname {
                 conflicts.insert("profile/nickname")
@@ -371,7 +389,6 @@ enum AuroraWorkspace {
             && data.preferences.mainTerm == "기본 학기" {
             data.preferences.mainTerm = snapshot.mainTerm
         }
-        mergeSchool(snapshot, data: &data)
         link.lastSync = .now
         link.conflicts = conflicts.count
     }
@@ -472,22 +489,55 @@ enum AuroraWorkspace {
         }
     }
 
-    private static func mergeSchool(_ snapshot: AuroraSnapshot, data: inout CalixData) {
+    static func schoolRows(_ data: CalixData) -> [String: CalixEvent] {
+        Dictionary(data.events.lazy.filter(\.remote).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private static func mergeSchool(_ snapshot: AuroraSnapshot, baseline: [String: CalixEvent]?,
+                                    data: inout CalixData, link: inout AuroraLinkState, conflicts: inout Set<String>) {
         guard !snapshot.owner.isEmpty, data.canvasID == nil || data.canvasID == snapshot.owner,
               data.auroraSchoolOwner == nil || data.auroraSchoolOwner == snapshot.owner else { return }
         data.auroraSchoolOwner = snapshot.owner
+        let current = schoolRows(data)
+        let shared = link.schoolDeadlineOwner == snapshot.owner ? (link.schoolDeadlines ?? [:]) : [:]
+        let supportsRevisions = snapshot.schoolRevision == 1
+        var anchors = shared
         var imported = Set(data.auroraSchoolEvents ?? [])
         for row in snapshot.school {
-            let previous = data.events.first { $0.id == row.id }
+            let previous = current[row.id]
             if previous == nil { imported.insert(row.id) }
+            let localDue = previous?.due
+            let remoteDue = AuroraCodec.date(row.due ?? "")
+            let dueKey = "schoolDue/" + row.id
+            let editedWhileWaiting = baseline != nil && baseline?[row.id]?.due != localDue
+            let confirmedNoDeadline = previous?.deadlineKnown == true && localDue == nil
+            let canAdoptDue = !editedWhileWaiting && !confirmedNoDeadline && !conflicts.contains(dueKey) &&
+                (localDue == nil || (supportsRevisions && localDue == shared[row.id]))
+            let due = canAdoptDue ? (remoteDue ?? localDue) : localDue
+            if let remoteDue, remoteDue != due {
+                conflicts.insert(dueKey)
+            } else if supportsRevisions, !conflicts.contains(dueKey), let due, due == remoteDue {
+                anchors[row.id] = due
+            }
+            let remoteVerified = row.completionKnown ?? row.done
+            let localVerified = previous?.completionKnown ?? previous?.done ?? false
+            let completionKey = "schoolCompletion/" + row.id
+            if localVerified, remoteVerified, previous?.manualCompletion == nil, previous?.done != row.done {
+                conflicts.insert(completionKey)
+            }
+            let adoptCompletion = !localVerified && remoteVerified && !conflicts.contains(completionKey)
             let url = row.url.flatMap(URL.init(string:)).flatMap { CanvasBrowser.isCampus($0) ? $0 : nil }
             put(&data.events, CalixEvent(id: row.id, title: previous?.customTitle ?? row.title,
                 course: row.course, kind: row.kind == "movie" ? .video : .assignment,
-                due: AuroraCodec.date(row.due ?? "") ?? previous?.due, note: previous?.note ?? row.note,
-                done: previous?.manualCompletion ?? row.done, starred: previous?.starred ?? false,
-                remote: true, manualCompletion: previous?.manualCompletion, url: url, feedback: row.feedback ?? previous?.feedback,
-                customTitle: previous?.customTitle, syncStatus: row.status))
+                due: due, note: previous?.note ?? row.note,
+                done: previous?.manualCompletion ?? (adoptCompletion ? row.done : previous?.done ?? false),
+                starred: previous?.starred ?? false, remote: true, manualCompletion: previous?.manualCompletion,
+                url: url ?? previous?.url, feedback: previous?.feedback ?? row.feedback,
+                customTitle: previous?.customTitle, syncStatus: adoptCompletion ? row.status : previous?.syncStatus ?? row.status,
+                deadlineKnown: due != nil || confirmedNoDeadline, completionKnown: localVerified || adoptCompletion))
         }
+        link.schoolDeadlineOwner = snapshot.owner
+        link.schoolDeadlines = anchors.filter { current[$0.key] != nil || imported.contains($0.key) }
         data.auroraSchoolEvents = imported.sorted()
         for row in snapshot.attendance {
             if !row.id.isEmpty {

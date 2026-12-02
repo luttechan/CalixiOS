@@ -67,6 +67,7 @@ enum CalixScreenshot {
                 data.canvasCourses?["42"]?.term == "검증 학기" && data.moduleValidators?["42"] == "example" &&
                 roundTrip.preferences.theme == .vesper
             let aurora = try verifyAurora()
+            let schoolLink = try verifyAuroraDeadlineRevisions()
             let profile = try verifyProfile()
             let deadlines = try await verifyCanvasDeadlineTransport()
             let now = Date(timeIntervalSince1970: 0)
@@ -81,7 +82,7 @@ enum CalixScreenshot {
                 measured.remainingSeconds(at: 75) == nil && saved.remainingSeconds(at: 72) == nil
             let timetable = verifyTimetableGrid()
             let actionsReadable = CalixTheme.allCases.allSatisfy { CalixContrast.ratio($0.actionInk, $0.readableAccent) >= 4.5 }
-            report = valid && aurora && profile && deadlines && countdown && calendar && estimate && timetable && actionsReadable
+            report = valid && aurora && schoolLink && profile && deadlines && countdown && calendar && estimate && timetable && actionsReadable
                 ? "PASS" : "Canvas, Aurora, profile, calendar, or countdown verification failed"
         } catch {
             report = String(describing: error)
@@ -267,8 +268,59 @@ enum CalixScreenshot {
         let conflict = try JSONDecoder().decode(AuroraSnapshot.self, from: Data(changed.utf8))
         let baseline = AuroraWorkspace.collect(data, link)
         AuroraWorkspace.apply(conflict, baseline: baseline, data: &data, link: &link)
-        return data.events[0].title == "Edited on Vesper" && link.conflicts == 1 &&
-            link.anchors["event"]?["manual:sample"]?.revision == "111"
+        guard data.events[0].title == "Edited on Vesper", link.conflicts == 1,
+              link.anchors["event"]?["manual:sample"]?.revision == "111" else { return false }
+        let removed = """
+        {"records":{"event":{}},"conflicts":[],"school":[],"attendance":[],"owner":"","mainTerm":""}
+        """
+        let deletion = try JSONDecoder().decode(AuroraSnapshot.self, from: Data(removed.utf8))
+        let beforeEdit = AuroraWorkspace.collect(data, link)
+        data.events[0].title = "Changed after approval began"
+        AuroraWorkspace.apply(deletion, baseline: beforeEdit, data: &data, link: &link)
+        guard data.events.count == 1, link.conflicts == 1 else { return false }
+        let beforeDelete = AuroraWorkspace.collect(data, link)
+        AuroraWorkspace.apply(deletion, baseline: beforeDelete, data: &data, link: &link)
+        return data.events.isEmpty && link.anchors["event"]?["manual:sample"] == nil
+    }
+
+    @MainActor private static func verifyAuroraDeadlineRevisions() throws -> Bool {
+        let key = "canvas:42:assignment:1"
+        let old = "2026-12-01T09:00:00Z", desktop = "2026-12-02T09:00:00Z", phone = "2026-12-03T09:00:00Z"
+        func snapshot(_ due: String, revised: Bool, conflicts: [String] = [], owner: String = "13") throws -> AuroraSnapshot {
+            let school: [[String: Any]] = [[
+                "id": key, "course": "Course", "title": "Assignment", "kind": "assignment",
+                "due": due, "done": false, "note": "", "completionKnown": false,
+            ]]
+            var response: [String: Any] = ["records": [:] as [String: Int], "conflicts": conflicts,
+                                           "school": school, "attendance": [] as [String],
+                                           "owner": owner, "mainTerm": ""]
+            if revised { response["schoolRevision"] = 1 }
+            return try JSONDecoder().decode(AuroraSnapshot.self, from: JSONSerialization.data(withJSONObject: response))
+        }
+        var data = CalixData()
+        data.canvasID = "13"
+        data.events = [CalixEvent(id: key, title: "Assignment", due: AuroraCodec.date(old), done: true, remote: true,
+                                  completionKnown: true)]
+        var link = AuroraLinkState(workspace: "fixture")
+        func apply(_ due: String, revised: Bool, conflicts: [String] = [], baseline: [String: CalixEvent]? = nil) throws {
+            let result = try snapshot(due, revised: revised, conflicts: conflicts)
+            AuroraWorkspace.apply(result, baseline: [:], baselineSchool: baseline, data: &data, link: &link)
+        }
+        try apply(desktop, revised: false)
+        guard data.events[0].due == AuroraCodec.date(old), data.events[0].done, link.conflicts == 1 else { return false }
+        try apply(old, revised: true)
+        guard link.schoolDeadlines?[key] == AuroraCodec.date(old) else { return false }
+        try apply(desktop, revised: true)
+        guard data.events[0].due == AuroraCodec.date(desktop) else { return false }
+        let before = AuroraWorkspace.schoolRows(data)
+        data.events[0].due = AuroraCodec.date(phone)
+        let offer = AuroraWorkspace.offer(data, link, receipt: "fixture", name: "Fixture")
+        guard let shared = offer.schoolDueBases?[key], AuroraCodec.date(shared) == AuroraCodec.date(desktop),
+              offer.schoolRevision == 1 else { return false }
+        try apply(old, revised: true, baseline: before)
+        guard link.conflicts == 1, data.events[0].due == AuroraCodec.date(phone) else { return false }
+        try apply(phone, revised: true)
+        return link.schoolDeadlines?[key] == AuroraCodec.date(phone) && data.events[0].done
     }
 
     @MainActor static func runWireCheck() async {

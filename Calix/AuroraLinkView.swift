@@ -116,6 +116,7 @@ struct AuroraLinkView: View {
                     try Task.checkCancellation()
                     let baseline = AuroraWorkspace.collect(library.data, link)
                     let baselineNickname = library.data.preferences.nickname
+                    let baselineSchool = AuroraWorkspace.schoolRows(library.data)
                     let extended = pairing.version == "3"
                     let offer = AuroraWorkspace.offer(library.data, link, receipt: id, name: "Calix Vesper", extended: extended)
                     code = ""
@@ -125,6 +126,7 @@ struct AuroraLinkView: View {
                     try Task.checkCancellation()
                     guard library.update({ data in
                         AuroraWorkspace.apply(snapshot, baseline: baseline, baselineNickname: baselineNickname, extended: extended,
+                                              baselineSchool: baselineSchool,
                                               data: &data, link: &link)
                         data.auroraLink = link
                     }) else { throw AuroraLinkError.save }

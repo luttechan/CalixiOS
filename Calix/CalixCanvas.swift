@@ -385,7 +385,8 @@ struct CanvasSnapshot: Decodable {
                        manualCompletion: previous?.manualCompletion, url: url.flatMap { CanvasBrowser.isCampus($0) ? $0 : nil },
                        feedback: feedback ?? previous?.feedback, customTitle: previous?.customTitle,
                        syncStatus: completionKnown == false ? (previous?.syncStatus ?? status) : status,
-                       deadlineKnown: due != nil || dueKnown == true || previous?.deadlineKnown == true)
+                       deadlineKnown: due != nil || dueKnown == true || previous?.deadlineKnown == true,
+                       completionKnown: preserveCompletion ? previous?.completionKnown : (completionKnown ?? (done ? true : nil)))
         }
     }
 
