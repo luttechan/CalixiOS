@@ -176,7 +176,12 @@ private struct CalixStatusEditor: View {
                 TextField("이름", text: $name)
                 Picker("색상", selection: $tint) {
                     ForEach(colors, id: \.self) { value in
-                        Label(value.capitalized, systemImage: "circle.fill").tint(Self.color(value)).tag(value)
+                        Label {
+                            Text(value.capitalized)
+                        } icon: {
+                            Image(systemName: "circle.fill").foregroundStyle(Self.color(value))
+                        }
+                        .tag(value)
                     }
                 }
                 Toggle("완료 상태", isOn: $complete)
@@ -635,7 +640,7 @@ private struct TimetableWeekGrid: View {
         return VStack(spacing: 0) {
             Text(name).font(.caption.weight(.semibold)).lineLimit(1)
                 .frame(maxWidth: .infinity, minHeight: 38)
-                .foregroundStyle(free ? accent : Color.primary)
+                .foregroundStyle(.primary)
                 .background(divider.opacity(0.32))
             ZStack(alignment: .topLeading) {
                 VStack(spacing: 0) {
@@ -647,10 +652,9 @@ private struct TimetableWeekGrid: View {
                 .accessibilityHidden(true)
                 if free {
                     VStack(spacing: 6) {
-                        Image(systemName: "sun.max").font(.headline).accessibilityHidden(true)
+                        Image(systemName: "sun.max").font(.headline).foregroundStyle(accent).accessibilityHidden(true)
                         Text("공강").font(.caption2.weight(.semibold))
                     }
-                    .foregroundStyle(accent)
                     .frame(maxWidth: .infinity)
                     .padding(.top, 18)
                 }

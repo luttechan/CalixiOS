@@ -76,7 +76,7 @@ jobs:
           grep -Fx 'PASS' "$data/Documents/calix-wire.txt"
           xcrun simctl status_bar "$device" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState unplugged --batteryLevel 100 || true
           index=0
-          for page in home deadlines calendar courses timetable checklist grades study more aurora-link settings deadlines-light; do
+          for page in home deadlines calendar courses timetable checklist grades study more aurora-link settings deadlines-light syncing deadlines-large; do
             index=$((index + 1))
             xcrun simctl terminate "$device" "$bundle_id" || true
             xcrun simctl launch "$device" "$bundle_id" -calix-screenshot "$page"
@@ -87,9 +87,9 @@ jobs:
             sips -g pixelWidth -g pixelHeight "$png" | grep -F 'pixelWidth: 1170'
             sips -g pixelWidth -g pixelHeight "$png" | grep -F 'pixelHeight: 2532'
           done
-          test "$(find "$RUNNER_TEMP/calix-artifacts" -name '*.png' | wc -l | tr -d ' ')" = 12
+          test "$(find "$RUNNER_TEMP/calix-artifacts" -name '*.png' | wc -l | tr -d ' ')" = 14
 
-      - name: Upload 12 iPhone 13 screenshots
+      - name: Upload 14 iPhone 13 screenshots
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Calix-Vesper-iPhone-13

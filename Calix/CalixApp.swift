@@ -16,6 +16,9 @@ struct CalixApp: App {
         WindowGroup {
             CalixRoot(library: library)
                 .environment(\.locale, Locale(identifier: library.data.preferences.language ?? "ko"))
+                #if DEBUG
+                .dynamicTypeSize(CalixScreenshot.page == "deadlines-large" ? .accessibility2 : .large)
+                #endif
                 .onOpenURL { url in
                     guard !library.locked, !library.unavailable, library.data.preferences.hasSchoolProfile,
                           (try? AuroraPairing(url.absoluteString)) != nil else { return }
@@ -70,6 +73,7 @@ enum CalixScreenshot {
             let schoolLink = try verifyAuroraDeadlineRevisions()
             let profile = try verifyProfile()
             let deadlines = try await verifyCanvasDeadlineTransport()
+            let schoolSession = try await verifySchoolSession()
             let now = Date(timeIntervalSince1970: 0)
             let countdown = DeadlineCountdown(due: now, now: now) == .overdue &&
                 DeadlineCountdown(due: now.addingTimeInterval(59), now: now) == .underMinute &&
@@ -82,7 +86,7 @@ enum CalixScreenshot {
                 measured.remainingSeconds(at: 75) == nil && saved.remainingSeconds(at: 72) == nil
             let timetable = verifyTimetableGrid()
             let actionsReadable = CalixTheme.allCases.allSatisfy { CalixContrast.ratio($0.actionInk, $0.readableAccent) >= 4.5 }
-            report = valid && aurora && schoolLink && profile && deadlines && countdown && calendar && estimate && timetable && actionsReadable
+            report = valid && aurora && schoolLink && profile && deadlines && schoolSession && countdown && calendar && estimate && timetable && actionsReadable
                 ? "PASS" : "Canvas, Aurora, profile, calendar, or countdown verification failed"
         } catch {
             report = String(describing: error)
@@ -98,6 +102,66 @@ enum CalixScreenshot {
         let data = [CalixEvent(title: "Multi-day fixture", due: due, starts: start), CalixEvent(title: "Undated fixture")]
         let month = CalendarMonth(date: due, events: data, calendar: calendar)
         return month.days.count == 31 && month.markedDays == Set(month.days.prefix(2))
+    }
+
+    @MainActor private static func verifySchoolSession() async throws -> Bool {
+        let root = "https://canvas.bufs.ac.kr"
+        guard let dashboard = URL(string: root + "/"), let login = URL(string: root + "/login/saml"),
+              let portal = URL(string: "https://sso.bufs.ac.kr/portal"),
+              CanvasBrowser.canVerify(dashboard), !CanvasBrowser.canVerify(login), !CanvasBrowser.canVerify(portal) else { return false }
+        let store = WKWebsiteDataStore.nonPersistent()
+        let browser = CanvasBrowser(store: store)
+        defer { browser.close() }
+        let cookieStore = store.httpCookieStore
+        for domain in [".bufs.ac.kr", "canvas.bufs.ac.kr", "example.org"] {
+            guard let cookie = HTTPCookie(properties: [.domain: domain, .path: "/", .name: "fixture", .value: "test"]) else { return false }
+            await cookieStore.setCookie(cookie)
+        }
+        guard await cookieStore.allCookies().count == 3 else { return false }
+        await CanvasBrowser.clearSchoolData(in: store)
+        guard await cookieStore.allCookies().map(\.domain) == ["example.org"] else { return false }
+        var data = CalixData()
+        data.canvasID = "13"
+        data.auroraSchoolOwner = "13"
+        data.lastSync = .now
+        data.events = [CalixEvent(title: "Personal"), CalixEvent(title: "School", remote: true)]
+        data.clearSchoolAccount()
+        guard data.canvasID == nil, data.auroraSchoolOwner == nil, data.lastSync == nil, data.events.map(\.title) == ["Personal"] else { return false }
+
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let rootView = scenes.flatMap(\.windows).first(where: \.isKeyWindow)?.rootViewController else { return false }
+        _ = browser.progress.begin()
+        let host = UIHostingController(rootView: CampusSyncLayer(relay: browser.progress, cancelling: false, cancel: {}) {
+            CampusWebView(browser: browser)
+        })
+        rootView.addChild(host)
+        host.view.frame = rootView.view.bounds
+        rootView.view.addSubview(host.view)
+        host.didMove(toParent: rootView)
+        defer {
+            host.willMove(toParent: nil)
+            host.view.removeFromSuperview()
+            host.removeFromParent()
+        }
+        browser.view.loadHTMLString("<html><body>Canvas WebKit fixture</body></html>", baseURL: nil)
+        try await Task.sleep(for: .milliseconds(200))
+        for _ in 0..<40 where browser.view.isLoading { try await Task.sleep(for: .milliseconds(100)) }
+        guard browser.view.window != nil, !browser.view.isHidden else { return false }
+        let fixture = """
+        const fetch = async path => {
+            if (path !== "/api/v1/users/self/profile") throw Error("Unexpected school request");
+            if (scenario === "redirect") return {type:"opaqueredirect"};
+            if (scenario === "network") throw Error("offline");
+            if (scenario === "html") return {ok:true,text:async () => "<form>Login</form>"};
+            return {ok:true,text:async () => 'while(1);{"id":13}'};
+        };
+        """
+        for (scenario, expected) in [("ready", "13"), ("redirect", "signedOut"), ("html", "signedOut"), ("network", "unavailable")] {
+            let value = try await browser.view.callAsyncJavaScript(fixture + "\n" + CanvasBrowser.profileCheck,
+                arguments: ["scenario": scenario], in: nil, contentWorld: .page)
+            guard (value as? String) == expected else { return false }
+        }
+        return true
     }
 
     private static func verifyTimetableGrid() -> Bool {
@@ -351,10 +415,10 @@ enum CalixScreenshot {
 
     static var tab: Int {
         switch page {
-        case "deadlines", "deadlines-light": 1
+        case "deadlines", "deadlines-light", "deadlines-large": 1
         case "calendar": 2
         case "courses": 3
-        case "more", "aurora-link", "timetable", "checklist", "grades", "study", "settings": 4
+        case "more", "aurora-link", "timetable", "checklist", "grades", "study", "settings", "syncing": 4
         default: 0
         }
     }

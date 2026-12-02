@@ -16,6 +16,7 @@ struct CalixMore: View {
         case "grades": CalixGrades(library: library)
         case "study": CalixStudy(library: library)
         case "settings": CalixSettings(library: library)
+        case "syncing": CampusSyncPreview()
         default: workspace
         }
         #else
@@ -80,6 +81,20 @@ struct CalixMore: View {
         .buttonStyle(.plain)
     }
 }
+
+#if DEBUG
+private struct CampusSyncPreview: View {
+    @StateObject private var relay = CanvasProgressRelay()
+
+    var body: some View {
+        CampusSyncStatus(relay: relay, cancel: {})
+            .navigationTitle("학교 동기화")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .tabBar)
+            .onAppear { _ = relay.begin() }
+    }
+}
+#endif
 
 private struct CalixAttendanceList: View {
     let library: CalixLibrary
@@ -318,9 +333,12 @@ private struct CalixStudy: View {
 
 private struct CalixSettings: View {
     let library: CalixLibrary
+    @Environment(\.vesperTheme) private var theme
     @State private var avatar: PhotosPickerItem?
     @State private var editingProfile = false
     @State private var confirmSignOut = false
+    @State private var signingOut = false
+    @State private var signedOut = false
     @State private var confirmReset = false
     @State private var backupExport = false
     @State private var backupImport = false
@@ -383,19 +401,25 @@ private struct CalixSettings: View {
                     LabeledContent("테마") { Text(LocalizedStringKey(library.data.preferences.theme.rawValue)) }
                 }
                 Toggle("출결 표시", isOn: setting(\.showAttendance))
+                    .tint(theme.accent)
             }
             Section("보안") {
                 Toggle("앱을 나갈 때 잠금", isOn: lockSetting(\.lockOnBackground))
+                    .tint(theme.accent)
                 Toggle("시간표 잠금", isOn: lockSetting(\.lockTimetable))
+                    .tint(theme.accent)
             }
             Section("알림") {
                 Toggle("마감 알림", isOn: Binding(get: { library.data.preferences.notify }, set: { enabled in Task { await library.setReminders(enabled) } }))
+                    .tint(theme.accent)
                 if library.data.preferences.notify {
                     Toggle("일반 마감", isOn: optionalSetting(\.standardReminders, default: true))
+                        .tint(theme.accent)
                     if library.data.preferences.standardReminders != false {
                         Stepper("\(library.data.preferences.standardDays ?? 1)일 전", value: optionalSetting(\.standardDays, default: 1), in: 1...30)
                     }
                     Toggle("긴급 마감", isOn: optionalSetting(\.urgentReminders, default: true))
+                        .tint(theme.accent)
                     if library.data.preferences.urgentReminders != false {
                         Picker("긴급 알림 시점", selection: optionalSetting(\.urgentMinutes, default: 60)) {
                             ForEach(Array(Set([10, 30, 60, 120, 180, 300, library.data.preferences.urgentMinutes ?? 60])).sorted(), id: \.self) { minutes in
@@ -404,13 +428,20 @@ private struct CalixSettings: View {
                         }
                     }
                     Toggle("알림 소리", isOn: setting(\.notifySound))
+                        .tint(theme.accent)
                 }
             }
             Section("학교 계정") {
-                NavigationLink("학교 동기화") { CalixCanvas(library: library) }
+                NavigationLink { CalixCanvas(library: library) } label: {
+                    Label("학교 동기화", systemImage: "arrow.triangle.2.circlepath")
+                }
                 Toggle("출결 동기화", isOn: optionalSetting(\.syncAttendance, default: library.data.preferences.showAttendance))
-                Button("로그아웃", role: .destructive) { confirmSignOut = true }
+                    .tint(theme.accent)
+                Button { confirmSignOut = true } label: { Label("로그아웃", systemImage: "rectangle.portrait.and.arrow.right") }
+                if signingOut { ProgressView("로그아웃 중") }
+                if signedOut { Label("로그아웃했습니다.", systemImage: "checkmark.circle").font(.subheadline) }
             }
+            .disabled(signingOut)
             Section("데이터 관리") {
                 Button("iOS 데이터 백업") { exportBackup() }
                 Button("Calix 백업 가져오기") { backupImport = true }
@@ -446,13 +477,9 @@ private struct CalixSettings: View {
             if case .failure = result { library.issue = "백업을 저장하지 못했습니다." }
         }
         .fileImporter(isPresented: $backupImport, allowedContentTypes: [.data]) { result in restoreBackup(result) }
-        .confirmationDialog("학교 계정에서 로그아웃할까요?", isPresented: $confirmSignOut, titleVisibility: .visible) {
-            Button("로그아웃하고 학교 데이터 지우기", role: .destructive) {
-                if library.update({ data in
-                    data.canvasID = nil; data.lastSync = nil; data.events.removeAll(where: \.remote); data.attendance.removeAll()
-                    data.moduleValidators = nil; data.canvasCourses = nil
-                }) { Task { await CanvasBrowser.clearSession() } }
-            }
+        .alert("학교 계정에서 로그아웃할까요?", isPresented: $confirmSignOut) {
+            Button("취소", role: .cancel) {}
+            Button("로그아웃", role: .destructive, action: signOut)
         } message: { Text("이 기기에 동기화된 학교 일정과 출결이 지워집니다.") }
         .confirmationDialog("이 기기의 Calix 데이터를 초기화할까요?", isPresented: $confirmReset, titleVisibility: .visible) {
             Button("전체 초기화", role: .destructive) {
@@ -464,6 +491,17 @@ private struct CalixSettings: View {
     }
 
     static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0" }
+
+    private func signOut() {
+        guard !signingOut, library.update({ $0.clearSchoolAccount() }) else { return }
+        signingOut = true
+        signedOut = false
+        Task {
+            await CanvasBrowser.clearSession()
+            signingOut = false
+            signedOut = true
+        }
+    }
 
     private func setting<Value>(_ key: WritableKeyPath<CalixPreferences, Value>) -> Binding<Value> {
         Binding(get: { library.data.preferences[keyPath: key] }, set: { value in library.update { $0.preferences[keyPath: key] = value } })
@@ -505,14 +543,9 @@ private struct CalixSettings: View {
     private func exportBackup() {
         do {
             var exported = library.data
-            exported.events.removeAll(where: \.remote)
+            exported.clearSchoolAccount()
             exported.journals.removeAll(where: \.secret)
             exported.grades.removeAll()
-            exported.attendance.removeAll()
-            exported.canvasID = nil
-            exported.canvasCourses = nil
-            exported.moduleValidators = nil
-            exported.lastSync = nil
             exported.focus = nil
             exported.preferences.department = nil
             exported.preferences.studentNumber = nil

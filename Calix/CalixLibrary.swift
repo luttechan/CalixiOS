@@ -243,6 +243,22 @@ struct CalixData: Codable {
     var auroraSchoolEvents: [String]?
     var auroraTimetableColors: AuroraTimetableColors?
 
+    mutating func clearSchoolAccount() {
+        canvasID = nil
+        lastSync = nil
+        moduleValidators = nil
+        canvasDeadlineRevision = nil
+        canvasCourses = nil
+        auroraSchoolOwner = nil
+        auroraSchoolEvents = nil
+        auroraLink?.schoolDeadlineOwner = nil
+        auroraLink?.schoolDeadlines = nil
+        auroraLink?.anchors["canvasEdit"] = nil
+        auroraLink?.native["canvasEdit"] = nil
+        events.removeAll(where: \.remote)
+        attendance.removeAll()
+    }
+
     static func dayKey(_ date: Date) -> String {
         let values = Calendar.current.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", values.year ?? 0, values.month ?? 0, values.day ?? 0)

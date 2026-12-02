@@ -76,7 +76,12 @@ struct AuroraLinkView: View {
                 .vesperSurface()
             }
             if let issue {
-                Label(issue, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(.red)
+                Label {
+                    Text(issue)
+                } icon: {
+                    Image(systemName: "exclamationmark.circle").foregroundStyle(.red)
+                }
+                .font(.footnote)
             }
         }
         .navigationTitle("Aurora 연동")

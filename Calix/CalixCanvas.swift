@@ -66,26 +66,50 @@ final class CanvasProgressRelay: NSObject, ObservableObject, WKScriptMessageHand
 
 @MainActor
 final class CanvasBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
+    enum Session: Equatable {
+        case opening, signIn, checking, ready(String), unavailable
+    }
+
     static let startURL = URL(string: "https://canvas.bufs.ac.kr/login")!
+    private static let browsers = NSHashTable<CanvasBrowser>.weakObjects()
+    private static var cleaning: Task<Void, Never>?
     let view: WKWebView
     let progress = CanvasProgressRelay()
-    var onCampusPage: (() -> Void)?
+    var onSession: ((Session) -> Void)?
+    private var verification: Task<Void, Never>?
 
-    override init() {
+    init(store: WKWebsiteDataStore? = nil) {
         let config = WKWebViewConfiguration()
-        config.websiteDataStore = .default()
+        config.websiteDataStore = store ?? .default()
         view = WKWebView(frame: .zero, configuration: config)
         super.init()
         view.configuration.userContentController.add(progress, name: CanvasProgressRelay.handler)
         view.navigationDelegate = self
         view.uiDelegate = self
-        view.load(URLRequest(url: Self.startURL))
+        Self.browsers.add(self)
+    }
+
+    func open() {
+        view.load(URLRequest(url: Self.startURL, cachePolicy: .reloadIgnoringLocalCacheData))
     }
 
     nonisolated static func isCampus(_ url: URL) -> Bool {
         guard url.scheme == "https", url.port == nil || url.port == 443,
               url.user == nil, url.password == nil, let host = url.host else { return false }
+        return isCampusDomain(host)
+    }
+
+    nonisolated static func isCampusDomain(_ value: String) -> Bool {
+        let host = value.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
         return host == "bufs.ac.kr" || host.hasSuffix(".bufs.ac.kr")
+    }
+
+    static func canVerify(_ url: URL) -> Bool {
+        guard isCampus(url), url.host == startURL.host else { return false }
+        let route = url.path.lowercased()
+        return !["/login", "/logout", "/auth", "/saml", "/oauth2"].contains {
+            route == $0 || route.hasPrefix($0 + "/")
+        }
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
@@ -101,48 +125,184 @@ final class CanvasBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        guard let url = webView.url, url.host == Self.startURL.host, Self.isCampus(url),
-              !url.path.hasPrefix("/login"), !url.path.hasPrefix("/logout") else { return }
-        onCampusPage?()
+        checkSession()
+    }
+
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        verification?.cancel()
+        onSession?(.opening)
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        navigationFailed(error)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        navigationFailed(error)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        verification?.cancel()
+        onSession?(.unavailable)
+    }
+
+    private func navigationFailed(_ error: Error) {
+        let failure = error as NSError
+        if failure.domain == NSURLErrorDomain && failure.code == NSURLErrorCancelled { return }
+        verification?.cancel()
+        onSession?(.unavailable)
+    }
+
+    func checkSession() {
+        verification?.cancel()
+        guard let url = view.url, Self.canVerify(url) else {
+            onSession?(.signIn)
+            return
+        }
+        onSession?(.checking)
+        verification = Task { [weak self] in
+            guard let self else { return }
+            let result = try? await view.callAsyncJavaScript(Self.profileCheck, arguments: [:], in: nil, contentWorld: .page)
+            guard !Task.isCancelled else { return }
+            let status = result as? String
+            if let status, status.range(of: "^[1-9][0-9]{0,18}$", options: .regularExpression) != nil {
+                onSession?(.ready(status))
+            } else {
+                onSession?(status == "signedOut" ? .signIn : .unavailable)
+            }
+        }
+    }
+
+    static let profileCheck = """
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 6500);
+        try {
+            const response = await fetch("/api/v1/users/self/profile", {
+                credentials: "same-origin", redirect: "manual", cache: "no-store",
+                headers: {Accept: "application/json"}, signal: controller.signal
+            });
+            if (response.type === "opaqueredirect" || response.status === 401 || response.status === 403)
+                return "signedOut";
+            if (!response.ok) return "unavailable";
+            const text = (await response.text()).trimStart();
+            if (text.startsWith("<")) return "signedOut";
+            const profile = JSON.parse(text.replace(/^while\\s*\\(\\s*1\\s*\\)\\s*;/, ""));
+            const id = String(profile?.id ?? "");
+            return /^[1-9][0-9]{0,18}$/.test(id) ? id : "signedOut";
+        } catch { return "unavailable"; }
+        finally { clearTimeout(timer); }
+        """
+
+    func close() {
+        verification?.cancel()
+        progress.end()
+        onSession = nil
+        view.navigationDelegate = nil
+        view.uiDelegate = nil
+        view.stopLoading()
+        view.loadHTMLString("", baseURL: nil)
+        Self.browsers.remove(self)
+    }
+
+    static func waitForCleanup() async {
+        await cleaning?.value
     }
 
     static func clearSession() async {
-        let store = WKWebsiteDataStore.default()
-        await store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+        if let cleaning { await cleaning.value; return }
+        for browser in browsers.allObjects { browser.close() }
+        let task = Task { await clearSchoolData(in: .default()) }
+        cleaning = task
+        await task.value
+        cleaning = nil
+    }
+
+    static func clearSchoolData(in store: WKWebsiteDataStore) async {
+        let types = WKWebsiteDataStore.allWebsiteDataTypes()
+        let storedRecords: [WKWebsiteDataRecord] = await withCheckedContinuation { continuation in
+            store.fetchDataRecords(ofTypes: types) { continuation.resume(returning: $0) }
+        }
+        let records = storedRecords.filter { isCampusDomain($0.displayName) }
+        if !records.isEmpty { await store.removeData(ofTypes: types, for: records) }
+        let cookies = store.httpCookieStore
+        for cookie in await cookies.allCookies() where isCampusDomain(cookie.domain) {
+            await cookies.deleteCookie(cookie)
+        }
     }
 }
 
-private struct CampusWebView: UIViewRepresentable {
+struct CampusWebView: UIViewRepresentable {
     let browser: CanvasBrowser
     func makeUIView(context: Context) -> WKWebView { browser.view }
     func updateUIView(_ uiView: WKWebView, context: Context) {}
 }
 
-private struct CampusSyncStatus: View {
+struct CampusSyncLayer<Page: View>: View {
+    let relay: CanvasProgressRelay?
+    let cancelling: Bool
+    let cancel: () -> Void
+    @ViewBuilder let page: Page
+
+    var body: some View {
+        ZStack {
+            page
+                .allowsHitTesting(relay == nil)
+                .accessibilityHidden(relay != nil)
+            if let relay {
+                CampusSyncStatus(relay: relay, cancel: cancel)
+                    .disabled(cancelling)
+            }
+        }
+    }
+}
+
+struct CampusSyncStatus: View {
     @Environment(\.locale) private var locale
+    @Environment(\.vesperTheme) private var theme
     @ObservedObject var relay: CanvasProgressRelay
     let cancel: () -> Void
 
     var body: some View {
-        if let progress = relay.progress {
-            VStack(alignment: .leading, spacing: 7) {
-                HStack {
-                    if progress.total == 0 { ProgressView().controlSize(.small) }
-                    stageLabel(progress)
-                    Spacer()
-                    Button("중단", action: cancel).controlSize(.small)
+        ScrollView {
+            VStack(spacing: 24) {
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .font(.title.weight(.semibold))
+                    .foregroundStyle(theme.accent)
+                    .frame(width: 76, height: 76)
+                    .background(theme.accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 24))
+                    .accessibilityHidden(true)
+                VStack(spacing: 8) {
+                    Text("동기화 중").font(.title.weight(.bold)).accessibilityAddTraits(.isHeader)
+                    Text("화면을 전환하지 마십시오. 동기화중입니다.")
+                        .font(.subheadline)
                 }
-                if progress.total > 0 {
-                    ProgressView(value: Double(progress.completed), total: Double(progress.total))
-                    TimelineView(.periodic(from: .now, by: 1)) { _ in
-                        estimateLabel(progress)
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                if let progress = relay.progress {
+                    VStack(alignment: .leading, spacing: 12) {
+                        stageLabel(progress).font(.subheadline.weight(.semibold))
+                        if progress.total == 0 {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            ProgressView(value: Double(progress.completed), total: Double(progress.total))
+                            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                                estimateLabel(progress).font(.footnote.monospacedDigit())
+                            }
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(18)
+                    .vesperSurface()
                 }
+                Button("중단", action: cancel).font(.body.weight(.semibold)).frame(minHeight: 44)
             }
-            .font(.subheadline)
+            .multilineTextAlignment(.center)
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 42)
+            .frame(maxWidth: 400)
+            .frame(maxWidth: .infinity)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(uiColor: .systemGroupedBackground))
     }
 
     private func stageLabel(_ progress: CanvasSyncProgress) -> Text {
@@ -169,7 +329,8 @@ struct CalixCanvas: View {
     let library: CalixLibrary
     @State private var browser: CanvasBrowser?
     @State private var syncTask: Task<Void, Never>?
-    @State private var attemptedAutomaticSync = false
+    @State private var session = CanvasBrowser.Session.opening
+    @State private var cancelling = false
     @State private var message = ""
     @State private var report: SyncReport?
 
@@ -182,9 +343,39 @@ struct CalixCanvas: View {
     }
 
     var body: some View {
+        CampusSyncLayer(relay: syncTask == nil ? nil : browser?.progress, cancelling: cancelling, cancel: cancel) {
+            campusPage
+        }
+        .navigationTitle("학교 동기화")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(syncTask != nil)
+        .toolbar(syncTask == nil ? .automatic : .hidden, for: .tabBar)
+        .task {
+            guard browser == nil else { return }
+            await CanvasBrowser.waitForCleanup()
+            guard !Task.isCancelled, browser == nil else { return }
+            let campus = CanvasBrowser()
+            campus.onSession = { [weak campus] value in
+                guard let campus, browser === campus else { return }
+                session = value
+            }
+            browser = campus
+            campus.open()
+        }
+        .onDisappear {
+            syncTask?.cancel()
+            syncTask = nil
+            cancelling = false
+            browser?.close()
+            browser = nil
+        }
+    }
+
+    private var campusPage: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
-                if !message.isEmpty { Text(message).font(.subheadline) }
+                sessionControls
+                if !message.isEmpty { Text(LocalizedStringKey(message)).font(.subheadline) }
                 if message.isEmpty, let time = library.data.lastSync {
                     Text("최근 동기화 \(time.formatted(.dateTime.month().day().hour().minute()))").font(.caption).foregroundStyle(.secondary)
                 }
@@ -209,64 +400,76 @@ struct CalixCanvas: View {
                     }
                     .font(.subheadline)
                 }
-                if syncTask != nil, let browser {
-                    CampusSyncStatus(relay: browser.progress, cancel: cancel)
-                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding()
+            .background(Color(uiColor: .systemBackground))
             if let browser { CampusWebView(browser: browser) } else { ProgressView().frame(maxHeight: .infinity) }
         }
-        .navigationTitle("학교 동기화")
-        .navigationBarTitleDisplayMode(.inline)
-        .task {
-            if browser == nil {
-                let campus = CanvasBrowser()
-                campus.onCampusPage = {
-                    guard !attemptedAutomaticSync else { return }
-                    attemptedAutomaticSync = true
-                    sync()
-                }
-                browser = campus
+    }
+
+    @ViewBuilder private var sessionControls: some View {
+        switch session {
+        case .opening:
+            ProgressView("학교 화면 여는 중")
+        case .checking:
+            ProgressView("로그인 확인 중")
+        case .signIn:
+            Label("학교 계정으로 로그인", systemImage: "person.crop.circle")
+                .font(.subheadline.weight(.medium))
+            if let url = browser?.view.url, CanvasBrowser.canVerify(url) {
+                Button("학교 화면 다시 열기") { browser?.open() }
             }
-        }
-        .onDisappear {
-            browser?.onCampusPage = nil
-            cancel()
-            browser = nil
-            attemptedAutomaticSync = false
-        }
-        .toolbar {
-            Button("동기화") { sync() }.disabled(browser == nil || syncTask != nil)
+        case .ready:
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    Label("학교 계정 연결됨", systemImage: "checkmark.circle")
+                        .font(.subheadline.weight(.medium))
+                    Spacer()
+                    Button("동기화", action: sync).buttonStyle(VesperPrimaryAction())
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("학교 계정 연결됨", systemImage: "checkmark.circle")
+                        .font(.subheadline.weight(.medium))
+                    Button("동기화", action: sync).buttonStyle(VesperPrimaryAction())
+                }
+            }
+        case .unavailable:
+            Button("학교 화면 다시 열기") { message = ""; browser?.open() }
+                .buttonStyle(VesperPrimaryAction())
         }
     }
 
     private func cancel() {
-        guard let syncTask else { return }
+        guard let syncTask, !cancelling else { return }
+        cancelling = true
         syncTask.cancel()
-        browser?.progress.end()
         browser?.view.reload()
-        message = "동기화를 중단하는 중입니다."
     }
 
     private func sync() {
-        guard let browser, browser.view.url?.host == "canvas.bufs.ac.kr",
-              browser.view.url?.scheme == "https", !browser.view.isLoading else {
-            message = "학교 로그인 화면이 열릴 때까지 기다려 주세요."
+        guard syncTask == nil, let browser, case .ready(let owner) = session, !browser.view.isLoading else { return }
+        guard (library.data.canvasID ?? library.data.auroraSchoolOwner).map({ $0 == owner }) != false else {
+            message = "현재 계정과 다릅니다. 설정에서 먼저 로그아웃하세요."
             return
         }
+        browser.view.endEditing(true)
         syncTask = Task {
+            message = ""
             report = nil
             let runID = browser.progress.begin()
             defer {
                 browser.progress.end()
-                syncTask = nil
+                if self.browser === browser {
+                    syncTask = nil
+                    cancelling = false
+                }
             }
             do {
                 let script = try CanvasSnapshot.script()
                 let includeAttendance = library.data.preferences.syncAttendance ?? library.data.preferences.showAttendance
                 let arguments: [String: Any] = [
-                    "expectedOwner": library.data.canvasID ?? "",
+                    "expectedOwner": owner,
                     "knownModules": library.data.canvasID == nil || library.data.canvasDeadlineRevision != CanvasSnapshot.deadlineRevision
                         ? [:] : (library.data.moduleValidators ?? [:]),
                     "includeAttendance": includeAttendance,
@@ -276,7 +479,7 @@ struct CalixCanvas: View {
                 try Task.checkCancellation()
                 guard let value = result as? String, value.utf8.count < 20_000_000 else { throw CocoaError(.fileReadCorruptFile) }
                 let resultData = try CanvasSnapshot.decode(value)
-                guard library.data.canvasID == nil || library.data.canvasID == resultData.owner else {
+                guard self.browser === browser, resultData.owner == owner else {
                     message = "현재 계정과 다릅니다. 설정에서 먼저 로그아웃하세요."
                     return
                 }
@@ -304,9 +507,14 @@ struct CalixCanvas: View {
                     message = summary
                 }
             } catch {
+                guard self.browser === browser else { return }
+                let details = (error as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String ?? String(describing: error)
                 if Task.isCancelled { message = "동기화를 중단했습니다." }
-                else if String(describing: error).contains("ACCOUNT_CHANGED") { message = "현재 계정과 다릅니다. 설정에서 먼저 로그아웃하세요." }
-                else { message = "학교 데이터를 읽지 못했습니다. 로그인과 네트워크 연결을 확인하고 다시 시도하세요." }
+                else if details.contains("ACCOUNT_CHANGED") { message = "현재 계정과 다릅니다. 설정에서 먼저 로그아웃하세요." }
+                else if details.contains("AUTH_REQUIRED") {
+                    message = "학교 로그인 세션이 끝났습니다. 다시 로그인하세요."
+                    browser.open()
+                } else { message = "학교 데이터를 읽지 못했습니다. 다시 시도하세요." }
             }
         }
     }

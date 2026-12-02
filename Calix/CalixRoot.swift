@@ -56,7 +56,7 @@ struct CalixRoot: View {
         .scrollContentBackground(reduceTransparency ? .visible : .hidden)
         .background { VesperBackdrop(theme: theme).ignoresSafeArea() }
         .environment(\.vesperTheme, theme)
-        .tint(theme.accent)
+        .tint(theme.controlInk)
         .preferredColorScheme(theme.forcesDark ? .dark : .light)
         .overlay {
             if phase == .background && library.data.preferences.lockOnBackground {
@@ -143,6 +143,7 @@ extension CalixTheme {
     }
 
     var accent: Color { Color(uiColor: readableAccent) }
+    var controlInk: Color { forcesDark ? .white : .black }
 
     var actionInk: UIColor {
         CalixContrast.ratio(.black, readableAccent) >= CalixContrast.ratio(.white, readableAccent) ? .black : .white
@@ -221,12 +222,12 @@ private struct VesperBackdrop: View {
                 if !reduceTransparency {
                     RadialGradient(
                         colors: [Color(hue: theme.hue, saturation: 0.57, brightness: dark ? 0.57 : 0.91)
-                            .opacity(dark ? 0.20 : 0.15), .clear],
+                            .opacity(dark ? 0.11 : 0.10), .clear],
                         center: UnitPoint(x: 0.15, y: 0.10), startRadius: 0, endRadius: radius
                     )
                     RadialGradient(
                         colors: [Color(hue: theme.secondaryHue, saturation: 0.48, brightness: dark ? 0.61 : 0.94)
-                            .opacity(dark ? 0.23 : 0.18), .clear],
+                            .opacity(dark ? 0.09 : 0.10), .clear],
                         center: UnitPoint(x: 0.95, y: 0.64), startRadius: 0, endRadius: radius * 0.88
                     )
                 }
@@ -262,8 +263,8 @@ struct CalixHome: View {
                 }
             }
         }
-        .navigationTitle("Calix Vesper")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("오늘")
+        .navigationBarTitleDisplayMode(.large)
         .toolbar { NavigationLink { CalixCanvas(library: library) } label: { Label("학교 동기화", systemImage: "arrow.triangle.2.circlepath") } }
     }
 }
@@ -275,7 +276,7 @@ struct VesperPage<Content: View>: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 24) { content }
-                .padding(.horizontal, 18)
+                .padding(.horizontal, 20)
                 .padding(.top, 14)
                 .padding(.bottom, 24)
                 .frame(maxWidth: 700)
@@ -291,8 +292,8 @@ struct VesperSection<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Text(title).font(.headline.weight(.semibold)).accessibilityAddTraits(.isHeader)
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.headline.weight(.bold)).accessibilityAddTraits(.isHeader)
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -301,8 +302,8 @@ struct VesperSection<Content: View>: View {
 
 extension View {
     func vesperSurface() -> some View {
-        self.background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
-            .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(.primary.opacity(0.075)).allowsHitTesting(false) }
+        self.background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
+            .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(.primary.opacity(0.11)).allowsHitTesting(false) }
     }
 }
 
@@ -318,8 +319,8 @@ private struct VesperEventRows: View {
             ForEach(events) { event in
                 if event.id != events.first?.id { Divider().padding(.leading, 57) }
                 EventLink(id: event.id, library: library, now: now, showsCourse: showsCourse, showsOverdue: showsOverdue)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 9)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
             }
         }
         .vesperSurface()
@@ -335,24 +336,24 @@ private struct HomeScheduleCard: View {
     let openDeadlines: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(date.formatted(.dateTime.month().day().weekday().locale(locale)))
-                        .font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.84))
+                        .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                     Group {
                         if preference.homeMessage != "오늘의 학습 일정" { Text(preference.homeMessage) }
                         else if !preference.nickname.isEmpty { Text(verbatim: preference.nickname) }
-                        else { Text("오늘") }
+                        else { Text("일정") }
                     }
-                    .font(.title.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                    .font(.largeTitle.weight(.bold)).accessibilityAddTraits(.isHeader)
                 }
                 Spacer(minLength: 0)
                 Button(action: openDeadlines) {
                     Image(systemName: "arrow.up.right")
                         .font(.system(size: 15, weight: .semibold))
                         .frame(width: 44, height: 44)
-                        .background(.white.opacity(0.14), in: Circle())
+                        .background(.primary.opacity(0.07), in: Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("마감 보드 열기"))
@@ -370,68 +371,24 @@ private struct HomeScheduleCard: View {
         }
         .padding(21)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .foregroundStyle(.white)
-        .background { AuroraRibbons(theme: preference.theme).clipShape(RoundedRectangle(cornerRadius: 25)) }
-        .overlay { RoundedRectangle(cornerRadius: 25).strokeBorder(.white.opacity(0.15)).allowsHitTesting(false) }
+        .foregroundStyle(.primary)
+        .vesperSurface()
     }
 
     private func metric(_ title: LocalizedStringKey, _ count: Int, _ symbol: String) -> some View {
         VStack(alignment: .leading, spacing: 7) {
-            Label(title, systemImage: symbol).font(.footnote)
-            Text(count.formatted()).font(.title2.weight(.semibold).monospacedDigit())
+            Text(count.formatted()).font(.title.weight(.bold).monospacedDigit())
+            Label {
+                Text(title)
+            } icon: {
+                Image(systemName: symbol).foregroundStyle(preference.theme.accent)
+            }
+            .font(.footnote.weight(.medium))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(.white.opacity(0.13), in: RoundedRectangle(cornerRadius: 13))
+        .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 13))
         .accessibilityElement(children: .combine)
-    }
-}
-
-private struct AuroraRibbons: View {
-    let theme: CalixTheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.scenePhase) private var scene
-
-    var body: some View {
-        ZStack {
-            LinearGradient(colors: [
-                Color(hue: theme.secondaryHue, saturation: 0.49, brightness: 0.29),
-                Color(red: 0.07, green: 0.085, blue: 0.145)
-            ], startPoint: .topTrailing, endPoint: .bottomLeading)
-            if !reduceTransparency {
-                TimelineView(.animation(minimumInterval: 1.0 / 20, paused: reduceMotion || scene != .active)) { frame in
-                    Canvas { context, size in
-                        let seconds = reduceMotion ? 0 : frame.date.timeIntervalSinceReferenceDate
-                        let glide = CGFloat(sin(seconds * 0.43)) * size.height * 0.075
-                        let hues = [theme.hue, theme.secondaryHue]
-                        for (band, hue) in hues.enumerated() {
-                            let offset = CGFloat(band) * size.height * 0.16
-                            var path = Path()
-                            path.move(to: CGPoint(x: size.width * 0.34, y: size.height * 0.86 + glide + offset))
-                            path.addCurve(
-                                to: CGPoint(x: size.width * 1.18, y: size.height * 0.15 + offset - glide),
-                                control1: CGPoint(x: size.width * 0.61, y: size.height * 0.48 + offset - glide),
-                                control2: CGPoint(x: size.width * 0.54, y: size.height * 0.18 + glide)
-                            )
-                            let color = Color(hue: hue, saturation: 0.51, brightness: 0.91)
-                            context.drawLayer { glow in
-                                glow.addFilter(.blur(radius: 19))
-                                glow.stroke(path, with: .color(color.opacity(0.26)),
-                                            style: StrokeStyle(lineWidth: size.width * 0.15, lineCap: .round))
-                            }
-                            context.drawLayer { edge in
-                                edge.addFilter(.blur(radius: 7))
-                                edge.stroke(path, with: .color(color.opacity(0.25)),
-                                            style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        .accessibilityHidden(true)
-        .allowsHitTesting(false)
     }
 }
 
@@ -449,12 +406,13 @@ struct CalixEvents: View {
                 (showCompleted || !$0.done) && (!starredOnly || $0.starred) && (kind == nil || kind == $0.kind) &&
                     (search.isEmpty || "\($0.title) \($0.course)".localizedCaseInsensitiveContains(search))
             }.ordered
+            let grouped = Dictionary(grouping: visible) {
+                DeadlineGroup.classify($0.due, now: context.date, unconfirmed: $0.deadlineUnconfirmed)
+            }
             VesperPage {
+                kindFilters
                 ForEach(DeadlineGroup.allCases) { group in
-                    let items = visible.filter {
-                        DeadlineGroup.classify($0.due, now: context.date, unconfirmed: $0.deadlineUnconfirmed) == group
-                    }
-                    if !items.isEmpty {
+                    if let items = grouped[group] {
                         VesperSection(title: LocalizedStringKey(group.rawValue)) {
                             VesperEventRows(events: items, library: library, now: context.date, showsOverdue: group != .overdue)
                         }
@@ -467,16 +425,38 @@ struct CalixEvents: View {
         .searchable(text: $search, prompt: "일정, 과목 검색")
         .toolbar {
             Menu {
-                Picker("일정 종류", selection: $kind) {
-                    Text("전체").tag(nil as EventKind?)
-                    ForEach(EventKind.allCases) { Text($0.rawValue).tag(Optional($0)) }
-                }
                 Toggle("완료 일정 포함", isOn: $showCompleted)
                 Toggle("별표만 표시", isOn: $starredOnly)
             } label: { Label("필터", systemImage: "line.3.horizontal.decrease.circle") }
             Button { adding = true } label: { Label("일정 추가", systemImage: "plus") }
         }
         .sheet(isPresented: $adding) { NavigationStack { EventEditor(library: library, draft: CalixEvent(kind: .personal)) } }
+    }
+
+    private var kindFilters: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                kindFilter("전체", value: nil)
+                ForEach(EventKind.allCases) { value in kindFilter(LocalizedStringKey(value.rawValue), value: value) }
+            }
+        }
+        .scrollIndicators(.hidden)
+        .accessibilityLabel(Text("일정 종류"))
+    }
+
+    private func kindFilter(_ label: LocalizedStringKey, value: EventKind?) -> some View {
+        let selected = kind == value
+        return Button { kind = value } label: {
+            Text(label)
+                .font(.subheadline.weight(selected ? .semibold : .medium))
+                .foregroundStyle(selected ? (library.data.preferences.theme.forcesDark ? Color.black : .white) : .primary)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 44)
+                .background(selected ? Color.primary : Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
+                .overlay { Capsule().strokeBorder(.primary.opacity(0.13)).allowsHitTesting(false) }
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -503,7 +483,7 @@ struct EventLink: View {
                         .accessibilityLabel(Text("완료"))
                         .accessibilityHidden(!event.done)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(event.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                        Text(event.title).font(.body.weight(.semibold)).foregroundStyle(.primary)
                             .fixedSize(horizontal: false, vertical: true)
                         if !event.course.isEmpty, showsCourse {
                             Text(verbatim: event.course).font(.caption).foregroundStyle(.secondary)
@@ -538,7 +518,8 @@ struct EventLink: View {
             .foregroundStyle(.secondary)
         if !done, showsOverdue || deadline > (now ?? .now) {
             EventDeadlineClock(deadline: deadline, now: now)
-                .foregroundStyle(library.data.preferences.theme.accent)
+                .font(.caption.weight(.semibold).monospacedDigit())
+                .foregroundStyle(.primary)
         }
     }
 }
@@ -890,7 +871,7 @@ private struct CalendarMonthGrid: View {
             VStack(spacing: 3) {
                 Text(calendar.component(.day, from: day).formatted(.number.locale(locale)))
                     .font(.subheadline.weight(today || chosen ? .semibold : .regular).monospacedDigit())
-                    .foregroundStyle(today || chosen ? theme.accent : Color.primary)
+                    .foregroundStyle(.primary)
                     .frame(width: 32, height: 32)
                     .background(chosen ? theme.accent.opacity(0.16) : Color.clear, in: Circle())
                     .overlay { if today { Circle().strokeBorder(theme.accent, lineWidth: 1.3) } }
