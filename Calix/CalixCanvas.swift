@@ -170,7 +170,7 @@ struct CalixCanvas: View {
     @State private var browser: CanvasBrowser?
     @State private var syncTask: Task<Void, Never>?
     @State private var attemptedAutomaticSync = false
-    @State private var message = "학교 계정으로 로그인한 뒤 동기화를 누르세요."
+    @State private var message = ""
     @State private var report: SyncReport?
 
     private struct SyncReport {
@@ -184,8 +184,8 @@ struct CalixCanvas: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
-                Text(message).font(.subheadline)
-                if let time = library.data.lastSync {
+                if !message.isEmpty { Text(message).font(.subheadline) }
+                if message.isEmpty, let time = library.data.lastSync {
                     Text("최근 동기화 \(time.formatted(.dateTime.month().day().hour().minute()))").font(.caption).foregroundStyle(.secondary)
                 }
                 if let report {
@@ -330,7 +330,7 @@ struct CalixCanvas: View {
 }
 
 struct CanvasSnapshot: Decodable {
-    static let deadlineRevision = 4
+    static let deadlineRevision = 5
     static func script() throws -> String {
         let files = ["CanvasModules", "CanvasSync"]
         return try files.map { file in

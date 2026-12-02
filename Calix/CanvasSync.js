@@ -26,7 +26,7 @@ const request = async (path, learning = false, validator = null, timeout = 12000
         const body = await res.text();
         if (body.length > 8000000) throw Error("RESPONSE_TOO_LARGE");
         const etag = res.headers.get("ETag");
-        return { data: markup ? body : parse(body), next: res.headers.get("Link")?.match(/<([^>]+)>;\s*rel="next"/)?.[1],
+        return { data: markup ? body : parse(body), next: res.headers.get("Link")?.match(/<([^>]+)>\s*;\s*rel\s*=\s*(?:"next"|next)(?=\s*(?:[,;]|$))/i)?.[1],
             validator: etag && /^"[^"\r\n]{1,250}"$/.test(etag) ? etag : null };
     } finally { clearTimeout(timer); }
 };
@@ -74,6 +74,7 @@ const firstDate = (...values) => {
     }
     return null;
 };
+const assignmentDate = (item, submission) => firstDate(item?.due_at, item?.submission?.cached_due_date, submission?.cached_due_date);
 const periodDue = (value) => Array.isArray(value)
     ? value.map((period) => date(period?.due_at)).filter(Boolean).sort().at(-1)
     : value?.due_at;
@@ -323,7 +324,7 @@ const readAssignments = async (base) => {
             if (!key || typeof row.name !== "string" || row.published === false) continue;
             const first = records.get(key);
             if (!first) records.set(key, row);
-            else if (!firstDate(first.submission?.cached_due_date, first.due_at) && date(row.due_at)) {
+            else if (!date(first.due_at) && date(row.due_at)) {
                 records.set(key, {...first, due_at: row.due_at});
             }
         }
@@ -376,14 +377,24 @@ const assignmentMarkup = async (path, referrer) => {
 
 const readAssignmentPage = async (path, referrer) => {
     const page = await assignmentMarkup(path, referrer);
-    const name = clip(page?.querySelector(".assignment-title h1")?.textContent?.trim());
-    if (!name) return null;
-    // Canvas renders an epoch timestamp alongside the date and time in the student's view.
-    const timestamps = new Set([...page.querySelectorAll(".timestamp")].filter(node =>
-        node.parentElement?.querySelector(".due_date_string") && node.parentElement?.querySelector(".due_time_string")
-    ).map(node => node.textContent.trim()).filter(value => /^\d{10}$/.test(value)));
-    const epoch = timestamps.size === 1 ? Number([...timestamps][0]) : null;
-    return {name, pageDue: epoch === null ? null : new Date(epoch * 1000).toISOString()};
+    if (!page) return null;
+    const name = clip(page.querySelector(".assignment-title h1, h1.assignment-title, #assignment_show h1")?.textContent?.trim());
+    const dates = new Set();
+    // Read only due-date markup. Canvas also renders unlock, lock and submission times.
+    for (const node of page.querySelectorAll(".due_date_string, .display_due_date, .assignment-due-date, [data-assignment-due-date]")) {
+        const fields = [node, ...node.querySelectorAll("[datetime], [data-date], .timestamp, time")];
+        const siblings = node.parentElement;
+        if (siblings?.querySelector(".due_time_string")) fields.push(...siblings.querySelectorAll(".timestamp"));
+        for (const field of fields) {
+            const value = field.getAttribute("data-assignment-due-date") ?? field.getAttribute("datetime") ??
+                field.getAttribute("data-date") ?? (field.matches(".timestamp") ? field.textContent.trim() : null);
+            const parsed = /^\d{10}(?:\d{3})?$/.test(value ?? "")
+                ? new Date(Number(value) * (value.length === 10 ? 1000 : 1)).toISOString()
+                : date(value);
+            if (parsed) dates.add(parsed);
+        }
+    }
+    return {name, pageDue: dates.size === 1 ? dates.values().next().value : null};
 };
 
 const readAssignmentIndex = async (referrer, courseID) => {
@@ -425,7 +436,8 @@ const gather = async (row) => {
     const learningAssignments = new Map();
     let attendanceRequest;
     const attendanceItems = () => attendanceRequest ??= request(learning + "/attendance_items?include_detail=true", true);
-    const submissionPath = base + `/students/submissions?student_ids[]=${owner}&include[]=submission_comments&include[]=rubric_assessment&per_page=100`;
+    const submissionPath = base + "/students/submissions?per_page=100";
+    const ownSubmissions = rows => rows.filter(row => id(row?.user_id) === owner && id(row.assignment_id));
     const [assigned, videos, attendance, submissions, assignmentModules] = await Promise.allSettled([
         readAssignments(base),
         (async () => {
@@ -483,22 +495,36 @@ const gather = async (row) => {
             return { rows: rows ?? [], validator: response?.validator };
         })(),
         includeAttendance ? readAttendance(name, courseID, learning, attendanceItems) : Promise.resolve(null),
-        list(submissionPath, null, assignmentPage),
+        (async () => {
+            const rich = ownSubmissions(await list(submissionPath + "&include[]=submission_comments&include[]=rubric_assessment",
+                () => {}, assignmentPage).catch(() => []));
+            if (rich.length && rich.every(row => date(row.cached_due_date))) return rich;
+            const plain = ownSubmissions(await list(submissionPath, () => {}, assignmentPage).catch(() => []));
+            const byAssignment = new Map(rich.map(row => [id(row.assignment_id), row]));
+            for (const row of plain) {
+                const key = id(row.assignment_id), earlier = byAssignment.get(key);
+                byAssignment.set(key, {...row, ...earlier, cached_due_date: firstDate(row.cached_due_date, earlier?.cached_due_date)
+                    ?? row.cached_due_date ?? earlier?.cached_due_date});
+            }
+            return [...byAssignment.values()];
+        })(),
         readAssignmentModules(base)
     ]);
-    const ownSubmissions = rows => rows.filter(row => id(row?.user_id) === owner);
     const enriched = submissions.status === "fulfilled" ? new Map(ownSubmissions(submissions.value)
         .map((row) => [id(row.assignment_id), row])) : new Map();
     const assignmentSource = assigned.status === "fulfilled" ? assigned.value.status : failureCode(assigned.reason);
     let assignedItems = assigned.status === "fulfilled" ? assigned.value.rows : null;
-    if (!assignedItems?.length && enriched.size) {
-        const withAssignments = await list(submissionPath + "&include[]=assignment", null, assignmentPage).catch(() => []);
+    if (!assignedItems?.length) {
+        const withAssignments = await list(submissionPath + "&include[]=assignment", () => {}, assignmentPage).catch(() => []);
         const fromSubmissions = [];
         for (const submission of ownSubmissions(withAssignments)) {
             const assignmentID = id(submission.assignment_id);
             if (!assignmentID || id(submission.assignment?.id) !== assignmentID) continue;
             if (!enriched.has(assignmentID)) enriched.set(assignmentID, submission);
-            fromSubmissions.push(submission.assignment);
+            fromSubmissions.push({
+                ...submission.assignment,
+                due_at: firstDate(submission.cached_due_date, submission.assignment.due_at),
+            });
         }
         if (fromSubmissions.length) assignedItems = fromSubmissions;
     }
@@ -508,13 +534,14 @@ const gather = async (row) => {
         const native = discovered.get(key);
         if (!native?.moduleDue) discovered.set(key, {...item, name: native?.name || item.name});
     }
-    if (assignmentSource !== "ok" || !index.size) {
+    if (assignmentSource !== "ok" || !index.size ||
+        [...index].some(([key, item]) => !assignmentDate(item, enriched.get(key)))) {
         const page = await readAssignmentIndex(assignmentPage, courseID).catch(() => new Map());
         for (const [key, item] of page) if (!discovered.has(key)) discovered.set(key, item);
     }
     const keys = [...new Set([...index.keys(), ...enriched.keys(), ...discovered.keys()])].filter(key => {
         const item = index.get(key);
-        return key && (!item || !firstDate(enriched.get(key)?.cached_due_date, item.submission?.cached_due_date, item.due_at));
+        return key && (!item || !assignmentDate(item, enriched.get(key)));
     });
     for (let offset = 0; offset < keys.length; offset += 3) {
         await Promise.all(keys.slice(offset, offset + 3).map(async key => {
@@ -524,11 +551,11 @@ const gather = async (row) => {
                 false, null, 4500, assignmentPage).then(response => response.data).catch(() => null);
             const detail = id(result?.id) === key && (result.course_id == null || id(result.course_id) === courseID) ? result : null;
             if (detail?.published === false) { index.delete(key); return; }
-            const due = firstDate(enriched.get(key)?.cached_due_date, detail?.submission?.cached_due_date, detail?.due_at);
+            const due = assignmentDate(detail, enriched.get(key));
             const path = `${assignmentPage}/${key}`;
             const page = due ? null : await readAssignmentPage(path, assignmentPage).catch(() => null);
             const name = detail?.name || prior?.name || page?.name || module?.name;
-            if (name) index.set(key, {...prior, ...detail, id: key, name, fallbackDue: page?.pageDue ?? module?.moduleDue});
+            if (name) index.set(key, {...prior, ...detail, id: key, name, pageDue: page?.pageDue, moduleDue: module?.moduleDue});
         }));
     }
     if (assignedItems !== null || index.size) assignedItems = [...index.values()];
@@ -548,10 +575,11 @@ const gather = async (row) => {
         for (const criterion of Object.values(submission?.rubric_assessment || {})) {
             if (criterion?.comments) labels.push(clip(criterion.comments, 2000));
         }
-        const due = firstDate(submission?.cached_due_date, item.submission?.cached_due_date, item.due_at, item.fallbackDue);
+        const due = assignmentDate(item, submission) ?? item.pageDue ?? null;
         const done = Boolean(submission?.submitted_at) || workflow === "submitted" || workflow === "graded";
         return [{ id: `canvas:${courseID}:assignment:${assignmentID}`, title: clip(item.name), course: name, kind: "과제",
-            due, dueKnown: due !== null || (item.due_at === null && !item.has_overrides && submission?.cached_due_date === null),
+            due, moduleDue: item.moduleDue, dueKnown: due !== null ||
+                (item.due_at === null && item.has_overrides === false && submission?.cached_due_date === null),
             done, completionKnown: done || Boolean(workflow) || submission?.missing === true,
             url: link(item.html_url) || link(`${base.replace("/api/v1", "")}/assignments/${assignmentID}`),
             status: submission?.missing ? "missing" : workflow === "graded" ? "graded" : submission?.late ? "late" :
@@ -624,7 +652,8 @@ for (const course of output) {
             plannerUsed++;
         }
     }
-    if (assignments.size) course.assignments = [...assignments.values()];
+    if (assignments.size) course.assignments = [...assignments.values()].map(({moduleDue, ...row}) =>
+        !row.due && moduleDue ? {...row, due: moduleDue, dueKnown: true} : row);
 }
 publishProgress("saving");
 return JSON.stringify({ owner, courses: output, deadlineReport: {

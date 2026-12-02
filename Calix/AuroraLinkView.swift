@@ -57,12 +57,11 @@ struct AuroraLinkView: View {
                 .vesperSurface()
             } else {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("같은 Wi-Fi에서 Aurora의 기기 연동 QR을 엽니다.").font(.subheadline)
-                        .foregroundStyle(.secondary)
                     Button { scan = true } label: {
                         Label("QR 스캔", systemImage: "qrcode.viewfinder").frame(maxWidth: .infinity)
                     }
                     .buttonStyle(VesperPrimaryAction())
+                    .accessibilityHint(Text("같은 Wi-Fi에서 Aurora의 기기 연동 QR을 엽니다."))
                     SecureField("연동 주소 붙여넣기", text: $code)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()

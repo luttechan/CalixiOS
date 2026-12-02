@@ -83,6 +83,8 @@
 "언어" = "Language";
 "영상" = "Video";
 "오늘" = "Today";
+"확인할 일정" = "To review";
+"일정 없음" = "No events";
 "오늘 마감" = "Due today";
 "오늘의 학습 계획" = "Study plan for today";
 "오늘의 학습 일정" = "Today's schedule";

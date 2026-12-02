@@ -141,9 +141,10 @@ enum CalixScreenshot {
         const fixtures = {
             "/api/v1/users/self/profile": {id: 13},
             "/api/v1/courses": [{id:42,name:"Course"}],
-            "/api/v1/courses/42/modules": [{id:1,items_count:2,items:[
+            "/api/v1/courses/42/modules": [{id:1,items_count:3,items:[
                 {type:"Assignment",content_id:6,title:"Module assignment"},
                 {type:"Assignment",content_id:7,title:"HTML assignment"},
+                {type:"Assignment",content_id:10,title:"Submission fallback"},
             ]}],
             "/api/v1/courses/42/assignments/6": {id:6,course_id:42,name:"Individual assignment",due_at:"2026-12-02T14:59:00Z"},
             "/api/v1/planner/items": [{course_id:42,plannable_id:4,plannable_type:"assignment",
@@ -154,10 +155,21 @@ enum CalixScreenshot {
         const fetch = async url => {
             if (url.pathname === "/courses/42/assignments") return {ok:true,headers:new Headers(),text:async () =>
                 '<a href="/courses/42/assignments/8">Index link</a><a href="/courses/999/assignments/9">Other course</a>'};
-            if (url.pathname === "/courses/42/assignments/7" || url.pathname === "/courses/42/assignments/8") {
+            if (url.pathname === "/courses/42/assignments/7") {
                 return {ok:true,headers:new Headers(),text:async () => '<div class="assignment-title"><h1>Assignment page</h1></div>' +
                     '<div><span class="timestamp">1791989999</span><span class="due_date_string">10/14/2026</span>' +
                     '<span class="due_time_string">11:59pm</span></div>'};
+            }
+            if (url.pathname === "/courses/42/assignments/8") {
+                return {ok:true,headers:new Headers(),text:async () =>
+                    '<h1 class="assignment-title">Alternate page</h1>' +
+                    '<time class="assignment-due-date" datetime="2026-12-08T14:59:00Z">Due</time>' +
+                    '<time class="unlock-date" datetime="2026-12-01T04:00:00Z">Available from</time>'};
+            }
+            if (url.pathname === "/api/v1/courses/42/students/submissions") {
+                if (url.searchParams.has("include[]")) return {status:403,ok:false};
+                return {ok:true,headers:new Headers(),text:async () =>
+                    JSON.stringify([{user_id:13,assignment_id:10,cached_due_date:"2026-12-08T14:59:00Z"}])};
             }
             if (url.pathname.startsWith("/learningx/") || /assignment(?:_groups|s)$/.test(url.pathname))
                 return {status:403,ok:false};
@@ -175,18 +187,21 @@ enum CalixScreenshot {
         data.events = [CalixEvent(id: "canvas:42:assignment:5", title: "Previously graded",
                                   done: true, remote: true, syncStatus: "graded")]
         try CanvasSnapshot.decode(json).merge(into: &data)
+        data = try JSONDecoder().decode(CalixData.self, from: JSONEncoder().encode(data))
         let assignment = data.events.first { $0.id == "canvas:42:assignment:4" }
         let calendar = data.events.first { $0.id == "canvas:42:assignment:5" }
         let video = data.events.first { $0.id == "canvas:42:video:71" }
         let individual = data.events.first { $0.id == "canvas:42:assignment:6" }
         let html = data.events.first { $0.id == "canvas:42:assignment:7" }
         let index = data.events.first { $0.id == "canvas:42:assignment:8" }
+        let submission = data.events.first { $0.id == "canvas:42:assignment:10" }
         return assignment?.due != nil && assignment?.due == AuroraCodec.date("2026-11-30T14:59:00Z") &&
             calendar?.due != nil && calendar?.due == AuroraCodec.date("2026-12-01T14:59:00Z") &&
             calendar?.done == true && calendar?.syncStatus == "graded" &&
             individual?.due == AuroraCodec.date("2026-12-02T14:59:00Z") &&
             html?.due == Date(timeIntervalSince1970: 1_791_989_999) &&
-            index?.due == html?.due && data.events.count == 6 &&
+            index?.due == AuroraCodec.date("2026-12-08T14:59:00Z") &&
+            submission?.due == index?.due && submission?.deadlineUnconfirmed == false && data.events.count == 7 &&
             video?.due != nil && video?.due == AuroraCodec.date("2026-11-29T14:59:00Z")
     }
 
@@ -284,10 +299,10 @@ enum CalixScreenshot {
 
     static var tab: Int {
         switch page {
-        case "deadlines": 1
+        case "deadlines", "deadlines-light": 1
         case "calendar": 2
         case "courses": 3
-        case "more", "aurora-link", "timetable", "checklist", "grades", "study": 4
+        case "more", "aurora-link", "timetable", "checklist", "grades", "study", "settings": 4
         default: 0
         }
     }
@@ -303,7 +318,7 @@ enum CalixScreenshot {
         result.preferences.nickname = "Vesper Test"
         result.preferences.department = "컴퓨터공학과"
         result.preferences.studentNumber = "202600001"
-        result.preferences.theme = page == "home-vesper" ? .vesper : .aurora
+        result.preferences.theme = page == "deadlines-light" ? .glacier : page == "home-vesper" ? .vesper : .aurora
         result.canvasID = "fixture"
         result.lastSync = now
         result.events = [

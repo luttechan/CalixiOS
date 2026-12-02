@@ -15,6 +15,7 @@ struct CalixMore: View {
         case "checklist": CalixChecklist(library: library)
         case "grades": CalixGrades(library: library)
         case "study": CalixStudy(library: library)
+        case "settings": CalixSettings(library: library)
         default: workspace
         }
         #else
@@ -24,28 +25,41 @@ struct CalixMore: View {
 
     private var workspace: some View {
         VesperPage {
-            VesperSection(title: "학습") {
+            group("학습") {
                 destination("시간표", "rectangle.split.3x3") { CalixTimetable(library: library) }
+                Divider().padding(.leading, 55)
                 destination("체크리스트", "checklist") { CalixChecklist(library: library) }
+                Divider().padding(.leading, 55)
                 destination("학점 계산기", "graduationcap") { CalixGrades(library: library) }
                 if library.data.preferences.showAttendance {
+                    Divider().padding(.leading, 55)
                     destination("출결", "checkmark.seal") { CalixAttendanceList(library: library) }
                 }
+                Divider().padding(.leading, 55)
                 destination("학교 동기화", "arrow.triangle.2.circlepath") { CalixCanvas(library: library) }
             }
-            VesperSection(title: "기록") {
+            group("기록") {
                 destination("집중 타이머", "timer") { CalixStudy(library: library) }
+                Divider().padding(.leading, 55)
                 destination("일기장", "book.closed") { CalixDiary(library: library, secret: false) }
+                Divider().padding(.leading, 55)
                 destination("비밀 일기", "lock.doc") { CalixDiary(library: library, secret: true) }
             }
-            VesperSection(title: "Calix") {
+            group("Calix") {
                 destination("Aurora 연동", "laptopcomputer.and.iphone") { AuroraLinkView(library: library) }
+                Divider().padding(.leading, 55)
                 destination("설정", "gearshape") { CalixSettings(library: library) }
-                Button { library.locked = true } label: { Label("지금 잠금", systemImage: "lock") }
-                    .disabled(!library.data.preferences.lockOnBackground)
+                if library.data.preferences.lockOnBackground {
+                    Divider().padding(.leading, 55)
+                    Button { library.locked = true } label: { Label("지금 잠금", systemImage: "lock").padding(14) }
+                }
             }
         }
         .navigationTitle("더 보기")
+    }
+
+    private func group<Content: View>(_ title: LocalizedStringKey, @ViewBuilder content: () -> Content) -> some View {
+        VesperSection(title: title) { VStack(spacing: 0, content: content).vesperSurface() }
     }
 
     private func destination<Content: View>(_ title: LocalizedStringKey, _ symbol: String, @ViewBuilder content: () -> Content) -> some View {
@@ -59,8 +73,9 @@ struct CalixMore: View {
                 Spacer()
                 Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             }
-            .padding(9)
-            .vesperSurface()
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -76,7 +91,7 @@ private struct CalixAttendanceList: View {
         let names = groups.keys.sorted()
         List {
             if names.isEmpty {
-                ContentUnavailableView("출결 기록이 없습니다", systemImage: "checkmark.seal", description: Text("학교 동기화에서 출결 정보를 가져오세요."))
+                ContentUnavailableView("출결 기록이 없습니다", systemImage: "checkmark.seal")
             } else {
                 Picker("과목", selection: $filter) {
                     Text("전체").tag(nil as String?)
@@ -324,15 +339,14 @@ private struct CalixSettings: View {
                                 Image(systemName: "person.crop.circle.fill").resizable().scaledToFit().foregroundStyle(.tint)
                             }
                         }.frame(width: 56, height: 56).clipShape(Circle()).accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 3) {
-                            if !library.data.preferences.nickname.isEmpty { Text(library.data.preferences.nickname).foregroundStyle(.primary) }
-                            Text("프로필 편집").foregroundStyle(.secondary)
-                        }
+                        if library.data.preferences.nickname.isEmpty { Text("프로필 편집") }
+                        else { Text(library.data.preferences.nickname).foregroundStyle(.primary) }
                         Spacer()
                         Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                     }
                 }
                 .buttonStyle(.plain)
+                .accessibilityHint(Text("프로필 편집"))
                 PhotosPicker(selection: $avatar, matching: .images, preferredItemEncoding: .compatible) {
                     Label("사진 변경", systemImage: "photo")
                 }
@@ -446,7 +460,7 @@ private struct CalixSettings: View {
             }
         }
         .alert("Calix Vesper \(Self.version)", isPresented: $about) { Button("닫기", role: .cancel) {} }
-        message: { Text("Lutein Studio\n부산외대 Canvas 일정 관리") }
+        message: { Text("Lutein Studio") }
     }
 
     static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0" }

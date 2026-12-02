@@ -175,6 +175,56 @@ test("fills missing dates from the course's assignment groups even after a succe
     assert.equal(result.deadlineReport.calendarUsed, 1);
 });
 
+test("retries the school assignment page's basic submissions request when optional fields are denied", async () => {
+    const assignments = "/api/v1/courses/42/assignments";
+    const submissions = "/api/v1/courses/42/students/submissions";
+    const due = "2026-12-08T14:59:00.000Z";
+    const seen = [];
+    const overrides = {
+        [assignments]: [{ id: 4, name: "Final task", due_at: null }],
+        [submissions]: [
+            { assignment_id: 4, user_id: 13, cached_due_date: due, workflow_state: "unsubmitted" },
+            { assignment_id: 7, user_id: 14, cached_due_date: due },
+        ],
+    };
+    const [course] = (await run("13", false, (url, settings) => {
+        if (url.pathname === submissions) {
+            seen.push([...url.searchParams.keys()]);
+            if (url.searchParams.has("include[]")) return { status: 403, ok: false };
+        }
+        if (url.pathname.startsWith(assignments + "/")) return { status: 404, ok: false };
+        return transport({ overrides })(url, settings);
+    })).courses;
+    assert.deepEqual(seen, [["per_page", "include[]", "include[]"], ["per_page"]]);
+    assert.deepEqual(course.assignments.map(row => [row.id, row.due, row.dueKnown]), [["canvas:42:assignment:4", due, true]]);
+});
+
+test("applies the current assignment due date before the older cached submission date", async () => {
+    const due = "2026-12-08T14:59:00.000Z";
+    const overrides = {
+        "/api/v1/courses/42/assignments": [{ id: 4, name: "Moved task", due_at: null, submission: {
+            workflow_state: "submitted", cached_due_date: "2026-12-01T14:59:00Z",
+        } }],
+        "/api/v1/courses/42/assignment_groups": [{ assignments: [{ id: 4, name: "Moved task", due_at: due }] }],
+    };
+    const [course] = (await run("13", false, transport({ overrides }))).courses;
+    assert.equal(course.assignments[0].due, due);
+    assert.equal(course.assignments[0].done, true);
+});
+
+test("prefers the signed-in course calendar over a module's duplicate due date", async () => {
+    const due = "2026-12-08T14:59:00.000Z";
+    const overrides = {
+        "/api/v1/courses/42/assignments": [{ id: 4, name: "Moved task", due_at: null }],
+        "/api/v1/courses/42/modules": [{ id: 5, items_count: 1, items: [
+            { type: "Assignment", content_id: 4, content_details: { due_at: "2026-12-01T14:59:00Z" } },
+        ] }],
+        "/api/v1/calendar_events": [{ context_code: "course_42", start_at: due, assignment: { id: 4, name: "Moved task" } }],
+    };
+    const [course] = (await run("13", false, transport({ overrides }))).courses;
+    assert.equal(course.assignments[0].due, due);
+});
+
 test("uses the LearningX item ID to recover video dates while attendance stays off", async () => {
     const modules = root + "/modules";
     const details = root + "/attendance_items";

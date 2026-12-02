@@ -250,30 +250,16 @@ struct CalixHome: View {
             let upcoming = pending.filter { DeadlineGroup.classify($0.due, now: now) == .week }.ordered
             VesperPage {
                 HomeScheduleCard(date: now, preference: library.data.preferences, today: today.count, overdue: overdue.count, openDeadlines: openDeadlines)
-                VesperSection(title: "오늘의 학습 계획") {
-                    if today.count + overdue.count >= 3 {
-                        Label("오늘 마감과 기한 경과 일정이 몰려 있습니다.", systemImage: "exclamationmark.triangle").font(.subheadline)
+                if !today.isEmpty || !overdue.isEmpty {
+                    VesperSection(title: "확인할 일정") {
+                        VesperEventRows(events: Array((overdue + today).prefix(5)), library: library, now: now)
                     }
-                    if today.isEmpty && overdue.isEmpty {
-                        Text("오늘 확인할 일정이 없습니다.").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    ForEach((overdue + today).prefix(5)) { EventLink(id: $0.id, library: library, card: true, now: now) }
                 }
                 if !upcoming.isEmpty {
                     VesperSection(title: "다가오는 일정") {
-                        ForEach(upcoming.prefix(5)) { EventLink(id: $0.id, library: library, card: true, now: now) }
+                        VesperEventRows(events: Array(upcoming.prefix(5)), library: library, now: now)
                     }
                 }
-                NavigationLink {
-                    CalixCanvas(library: library)
-                } label: {
-                    Label(library.data.canvasID == nil ? "학교 계정 연결" : "학교 동기화", systemImage: "arrow.triangle.2.circlepath")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(14)
-                        .vesperSurface()
-                }
-                .buttonStyle(.plain)
             }
         }
         .navigationTitle("Calix Vesper")
@@ -288,10 +274,10 @@ struct VesperPage<Content: View>: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 22) { content }
-                .padding(.horizontal, 17)
-                .padding(.top, 12)
-                .padding(.bottom, 15)
+            LazyVStack(alignment: .leading, spacing: 24) { content }
+                .padding(.horizontal, 18)
+                .padding(.top, 14)
+                .padding(.bottom, 24)
                 .frame(maxWidth: 700)
                 .frame(maxWidth: .infinity)
         }
@@ -315,8 +301,27 @@ struct VesperSection<Content: View>: View {
 
 extension View {
     func vesperSurface() -> some View {
-        self.background(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.92), in: RoundedRectangle(cornerRadius: 15))
-            .overlay { RoundedRectangle(cornerRadius: 15).strokeBorder(.primary.opacity(0.07)).allowsHitTesting(false) }
+        self.background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+            .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(.primary.opacity(0.075)).allowsHitTesting(false) }
+    }
+}
+
+private struct VesperEventRows: View {
+    let events: [CalixEvent]
+    let library: CalixLibrary
+    var now: Date? = nil
+    var showsCourse = true
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(events) { event in
+                if event.id != events.first?.id { Divider().padding(.leading, 57) }
+                EventLink(id: event.id, library: library, now: now, showsCourse: showsCourse)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+            }
+        }
+        .vesperSurface()
     }
 }
 
@@ -329,15 +334,27 @@ private struct HomeScheduleCard: View {
     let openDeadlines: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 15) {
-            Text(date.formatted(.dateTime.month().day().weekday().locale(locale)))
-                .font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.80))
-            VStack(alignment: .leading, spacing: 4) {
-                if !preference.nickname.isEmpty { Text("\(preference.nickname)님").font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(0.86)) }
-                Group {
-                    if preference.homeMessage == "오늘의 학습 일정" { Text("오늘의 학습 일정") }
-                    else { Text(preference.homeMessage) }
-                }.font(.largeTitle.weight(.semibold)).tracking(-0.7).accessibilityAddTraits(.isHeader)
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(date.formatted(.dateTime.month().day().weekday().locale(locale)))
+                        .font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.84))
+                    Group {
+                        if preference.homeMessage != "오늘의 학습 일정" { Text(preference.homeMessage) }
+                        else if !preference.nickname.isEmpty { Text(verbatim: preference.nickname) }
+                        else { Text("오늘") }
+                    }
+                    .font(.title.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                }
+                Spacer(minLength: 0)
+                Button(action: openDeadlines) {
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 15, weight: .semibold))
+                        .frame(width: 44, height: 44)
+                        .background(.white.opacity(0.14), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("마감 보드 열기"))
             }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) {
@@ -349,13 +366,6 @@ private struct HomeScheduleCard: View {
                     metric("기한 경과", overdue, "exclamationmark.circle")
                 }
             }
-            Button(action: openDeadlines) {
-                HStack(spacing: 7) {
-                    Text("마감 보드 열기").font(.subheadline.weight(.semibold))
-                    Image(systemName: "chevron.right").font(.caption.weight(.semibold))
-                }.padding(.vertical, 7).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
         }
         .padding(21)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -445,11 +455,11 @@ struct CalixEvents: View {
                     }
                     if !items.isEmpty {
                         VesperSection(title: LocalizedStringKey(group.rawValue)) {
-                            ForEach(items) { EventLink(id: $0.id, library: library, card: true, now: context.date) }
+                            VesperEventRows(events: items, library: library, now: context.date)
                         }
                     }
                 }
-                if visible.isEmpty { ContentUnavailableView("표시할 일정이 없습니다", systemImage: "calendar") }
+                if visible.isEmpty { ContentUnavailableView("일정 없음", systemImage: "calendar") }
             }
         }
         .navigationTitle("마감 보드")
@@ -486,19 +496,23 @@ struct EventLink: View {
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(library.data.preferences.theme.accent)
                         .frame(width: 35, height: 35)
-                        .background(library.data.preferences.theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                        .background(library.data.preferences.theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 11))
+                        .accessibilityLabel(Text("완료"))
+                        .accessibilityHidden(!event.done)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(event.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                        let course = Text(verbatim: event.course.isEmpty ? "" : event.course + ", ")
-                        let due = event.due.map {
-                            Text(verbatim: $0.formatted(.dateTime.month().day().hour().minute().locale(locale)))
-                        } ?? Text(event.deadlineUnconfirmed ? LocalizedStringKey("기한 미확인") : LocalizedStringKey("기한 없음"))
-                        let completion = event.done ? Text(verbatim: ", ") + Text("완료") : Text(verbatim: "")
-                        (course + due + completion).font(.caption).foregroundStyle(.secondary)
-                        if let deadline = event.due, !event.done {
-                            EventDeadlineClock(deadline: deadline, now: now)
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(library.data.preferences.theme.accent)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if !event.course.isEmpty, showsCourse {
+                            Text(verbatim: event.course).font(.caption).foregroundStyle(.secondary)
+                        }
+                        if let deadline = event.due {
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 8) { deadlineText(deadline, done: event.done) }.fixedSize(horizontal: true, vertical: false)
+                                VStack(alignment: .leading, spacing: 3) { deadlineText(deadline, done: event.done) }
+                            }
+                            .font(.caption.monospacedDigit())
+                        } else if event.deadlineUnconfirmed, !event.done {
+                            Text("기한 미확인").font(.caption).foregroundStyle(.secondary)
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                     if card { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
@@ -513,6 +527,17 @@ struct EventLink: View {
                 }
             }
             .buttonStyle(.plain)
+        }
+    }
+
+    var showsCourse = true
+
+    @ViewBuilder private func deadlineText(_ deadline: Date, done: Bool) -> some View {
+        Text(deadline.formatted(.dateTime.month().day().hour().minute().locale(locale)))
+            .foregroundStyle(.secondary)
+        if !done {
+            EventDeadlineClock(deadline: deadline, now: now)
+                .foregroundStyle(library.data.preferences.theme.accent)
         }
     }
 }
@@ -702,24 +727,34 @@ struct CalixCourseList: View {
                 (!pendingOnly || groups[name, default: []].contains { !$0.done })
         }
         VesperPage {
-            Toggle("미완료 있는 과목", isOn: $pendingOnly)
-                .font(.subheadline.weight(.medium))
-                .padding(13).vesperSurface()
             ForEach(names, id: \.self) { name in
                 let events = groups[name, default: []].ordered
                 let done = events.filter(\.done).count
-                VesperSection(title: LocalizedStringKey(name)) {
-                    ProgressView(value: Double(done), total: Double(max(1, events.count))) {
-                        Text("완료 \(done)/\(events.count)").font(.caption).foregroundStyle(.secondary)
+                DisclosureGroup {
+                    VesperEventRows(events: events, library: library, showsCourse: false)
+                        .padding(.top, 12)
+                } label: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(LocalizedStringKey(name)).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                        ProgressView(value: Double(done), total: Double(max(1, events.count))) {
+                            Text(verbatim: "\(done)/\(events.count)")
+                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                        .accessibilityLabel(Text("완료 \(done)/\(events.count)"))
                     }
-                    .padding(13).vesperSurface()
-                    ForEach(events) { EventLink(id: $0.id, library: library, card: true) }
                 }
+                .padding(14)
+                .vesperSurface()
             }
             if names.isEmpty { ContentUnavailableView("표시할 과목이 없습니다", systemImage: "books.vertical") }
         }
         .navigationTitle("과목별 현황")
         .searchable(text: $search, prompt: "과목 검색")
+        .toolbar {
+            Menu {
+                Toggle("미완료 있는 과목", isOn: $pendingOnly)
+            } label: { Label("필터", systemImage: "line.3.horizontal.decrease.circle") }
+        }
     }
 }
 
@@ -747,13 +782,18 @@ struct CalixCalendar: View {
                 if let name = library.data.holidays[key] { Label(name, systemImage: "calendar.badge.checkmark") }
                 if let name = library.data.offDays[key] { Label(name, systemImage: "moon.zzz") }
                 if events.isEmpty { Text("일정 없음").foregroundStyle(.secondary) }
-                ForEach(events) { EventLink(id: $0.id, library: library, card: true) }
+                if !events.isEmpty { VesperEventRows(events: events, library: library) }
             }
-            Button("휴일 이름 편집") { holiday = library.data.holidays[key] ?? ""; editingHoliday = true }
-                .font(.subheadline)
         }
         .navigationTitle("달력")
-        .toolbar { Button { adding = true } label: { Label("일정 추가", systemImage: "plus") } }
+        .toolbar {
+            Menu {
+                Button { holiday = library.data.holidays[key] ?? ""; editingHoliday = true } label: {
+                    Label("휴일 이름 편집", systemImage: "pencil")
+                }
+            } label: { Label("더 보기", systemImage: "ellipsis.circle") }
+            Button { adding = true } label: { Label("일정 추가", systemImage: "plus") }
+        }
         .alert("휴일 이름", isPresented: $editingHoliday) {
             TextField("이름", text: $holiday)
             Button("저장") { library.update { $0.holidays[key] = holiday.isEmpty ? nil : holiday } }
