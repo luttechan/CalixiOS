@@ -162,6 +162,9 @@ test("fills missing dates from the course's assignment groups even after a succe
             assert.equal(options.referrer, origin + "/courses/42/assignments");
             if (url.pathname === assignmentGroups) {
                 assert.deepEqual(url.searchParams.getAll("include[]"), ["assignments", "discussion_topic"]);
+                assert.deepEqual(url.searchParams.getAll("exclude_response_fields[]"), ["description", "rubric"]);
+                assert.equal(url.searchParams.get("override_assignment_dates"), "true");
+                assert.equal(url.searchParams.get("per_page"), "50");
             }
         }
         return transport({ overrides })(url, options);
@@ -189,6 +192,7 @@ test("retries the school assignment page's basic submissions request when option
     };
     const [course] = (await run("13", false, (url, settings) => {
         if (url.pathname === submissions) {
+            assert.equal(url.searchParams.get("per_page"), "50");
             seen.push([...url.searchParams.keys()]);
             if (url.searchParams.has("include[]")) return { status: 403, ok: false };
         }

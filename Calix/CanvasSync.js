@@ -316,7 +316,10 @@ const recoverCalendar = async courseIDs => {
 };
 
 const readAssignments = async (base) => {
-    const query = "exclude_response_fields[]=description&override_assignment_dates=true&per_page=100";
+    const assignmentQuery = "exclude_response_fields[]=description&override_assignment_dates=true&per_page=100";
+    // Match the requests emitted by the school's assignment index.
+    const groupQuery = "exclude_response_fields[]=description&exclude_response_fields[]=rubric" +
+        "&include[]=assignments&include[]=discussion_topic&override_assignment_dates=true&per_page=50";
     const referrer = location.origin + base.replace("/api/v1", "") + "/assignments";
     const records = new Map();
     const put = rows => {
@@ -333,8 +336,8 @@ const readAssignments = async (base) => {
     let truncated = false;
     const partial = () => { truncated = true; };
     const [flat, groups] = await Promise.allSettled([
-        list(base + "/assignments?include[]=submission&" + query, partial, referrer),
-        list(base + "/assignment_groups?include[]=assignments&include[]=discussion_topic&" + query, partial, referrer),
+        list(base + "/assignments?include[]=submission&" + assignmentQuery, partial, referrer),
+        list(base + "/assignment_groups?" + groupQuery, partial, referrer),
     ]);
     if (flat.status === "fulfilled") put(flat.value);
     if (groups.status === "fulfilled") put(groups.value.flatMap(group => Array.isArray(group.assignments) ? group.assignments : []));
@@ -437,7 +440,7 @@ const gather = async (row) => {
     const learningAssignments = new Map();
     let attendanceRequest;
     const attendanceItems = () => attendanceRequest ??= request(learning + "/attendance_items?include_detail=true", true);
-    const submissionPath = base + "/students/submissions?per_page=100";
+    const submissionPath = base + "/students/submissions?per_page=50";
     const ownSubmissions = rows => rows.filter(row => id(row?.user_id) === owner && id(row.assignment_id));
     const [assigned, videos, attendance, submissions, assignmentModules] = await Promise.allSettled([
         readAssignments(base),
