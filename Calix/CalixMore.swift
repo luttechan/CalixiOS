@@ -438,7 +438,7 @@ private struct CalixSettings: View {
                 }
                 if avatar != nil { ProgressView("사진 불러오는 중") }
                 if library.data.avatar != nil {
-                    Button("사진 지우기", role: .destructive) { library.update { $0.avatar = nil } }
+                    Button("사진 지우기", role: .destructive) { library.update { $0.avatar = nil; $0.schoolPhotoDigest = "removed" } }
                         .disabled(avatar != nil)
                 }
             }

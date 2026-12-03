@@ -267,7 +267,9 @@ enum AuroraWorkspace {
                 "source": source.map(AuroraValue.text) ?? .empty,
             ])
         }
-        for item in data.lessons {
+        // First discover the desktop timetable, then offer school-only slots that have no desktop counterpart.
+        let lessons = link.lastSync == nil ? data.lessons : data.visibleLessons
+        for item in lessons {
             put("lesson", item.id.uuidString, mobile(item.id), [
                 "title": .text(item.title), "term": .text(item.term), "weekday": .integer(item.weekday),
                 "start": .integer(item.start), "end": .integer(item.end), "room": .text(item.room),
@@ -361,6 +363,7 @@ enum AuroraWorkspace {
                 let revision = photo.isEmpty ? "" : AuroraCodec.identifier("photo", photo)
                 if link.avatarAnchor?.aurora != revision || link.avatarAnchor?.vesper != current {
                     data.avatar = photo.isEmpty ? nil : CalixAvatar.decodeWire(photo)
+                    if photo.isEmpty && !current.isEmpty { data.schoolPhotoDigest = "removed" }
                 }
                 link.avatarAnchor = .init(aurora: revision, vesper: CalixAvatar.digest(data.avatar))
             } else {
@@ -513,7 +516,11 @@ enum AuroraWorkspace {
                 data.events[index].note = ""
             }
         case "task": data.tasks.removeAll { $0.id == id }
-        case "lesson": data.lessons.removeAll { $0.id == id }
+        case "lesson":
+            data.lessons.removeAll { $0.id == id }
+            if let id, data.schoolLessons?.contains(where: { $0.id == id }) == true {
+                data.hiddenSchoolLessons = (data.hiddenSchoolLessons ?? []).union([id])
+            }
         case "timetableTerm": data.preferences.timetableOffDays?[native] = nil
         case "grade": data.grades.removeAll { $0.id == id && $0.canvasCourseID == nil }
         case "journal": data.journals.removeAll { $0.id == id && !$0.secret }

@@ -454,3 +454,22 @@ test("scans every Canvas module assignment and accepts same-course LearningX lin
     assert.equal(assignments.find(row => row.id.endsWith(":201")).due, "2026-12-08T14:59:00.000Z");
     assert.ok(assignments.every(row => row.due));
 });
+
+test("reads weekly meetings and the profile picture with attendance disabled", async () => {
+    const meetings = { lessons: [{class_date: "2026-09-03", class_start_time: "10:00:00", class_end_time: "11:00:00", classroom: "D403"}] };
+    const base = transport({overrides: {
+        [root + "/lessons"]: [meetings, meetings],
+        "/api/v1/users/self/profile": {id: 13, avatar_url: origin + "/photo"},
+    }});
+    let reads = 0;
+    const fetch = async (url, options) => {
+        if (url.pathname === "/photo") return new Response(new Uint8Array([1, 2, 3]), {headers: {"Content-Type": "image/png"}});
+        if (url.pathname === root + "/lessons") reads++;
+        return base(url, options);
+    };
+    const data = await run("13", false, fetch);
+    assert.equal(data.photo, "AQID");
+    assert.equal(reads, 1);
+    assert.deepEqual(data.courses[0].slots, [{weekday: 5, start: 600, end: 660, room: "D403", online: false}]);
+    assert.equal(data.courses[0].attendance, null);
+});

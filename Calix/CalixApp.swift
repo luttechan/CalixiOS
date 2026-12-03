@@ -296,6 +296,19 @@ enum CalixScreenshot {
         }
         guard let png = canvas.pngData(), let thumbnail = CalixAvatar.thumbnail(png), UIImage(data: thumbnail) != nil,
               CalixAvatar.thumbnail(Data([0, 1, 2])) == nil else { return false }
+        let picture = png.base64EncodedString()
+        let payload = """
+        {"owner":"13","photo":"\(picture)","courses":[{"id":"42","name":"Seminar","slots":[{"weekday":5,"start":600,"end":660,"room":"D403","online":false}]}]}
+        """
+        let school = try CanvasSnapshot.decode(payload)
+        school.merge(into: &data)
+        school.merge(into: &data)
+        guard data.visibleLessons.count == 1, data.visibleLessons.first?.room == "D403", data.avatar != nil else { return false }
+        let saved = try JSONDecoder().decode(CalixData.self, from: JSONEncoder().encode(data))
+        guard saved.avatar == data.avatar, saved.visibleLessons.count == 1 else { return false }
+        data.avatar = png
+        school.merge(into: &data)
+        guard data.avatar == png else { return false }
         return TimetablePalette.all.allSatisfy { palette in
             let surface = UIColor(white: palette.dark ? 0.20 : 0.87, alpha: 1)
             return CalixContrast.ratio(palette.readableAccent, surface) >= 4.5

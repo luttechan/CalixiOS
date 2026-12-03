@@ -565,7 +565,14 @@ struct CanvasSnapshot: Decodable {
         }
         return try decoder.decode(Self.self, from: Data(json.utf8))
     }
+    struct Slot: Decodable {
+        let weekday, start, end: Int
+        let room: String
+        let online: Bool
+    }
+    let photo: String?
     struct Course: Decodable {
+        let slots: [Slot]?
         let id: String
         let name: String
         let assignments: [Row]?
@@ -628,7 +635,24 @@ struct CanvasSnapshot: Decodable {
         var attendance = Dictionary(data.attendance.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var validators = data.canvasDeadlineRevision == Self.deadlineRevision ? (data.moduleValidators ?? [:]) : [:]
         var registered = data.canvasCourses ?? [:]
+        let existingPhoto = CalixAvatar.digest(data.avatar)
+        if (data.schoolPhotoDigest == existingPhoto || data.schoolPhotoDigest == nil && data.avatar == nil),
+           let photo, photo.utf8.count <= 2_666_670, let bytes = Data(base64Encoded: photo),
+           let thumbnail = CalixAvatar.thumbnail(bytes) {
+            data.avatar = thumbnail
+            data.schoolPhotoDigest = CalixAvatar.digest(thumbnail)
+        }
+        var schoolLessons = data.schoolLessons ?? []
         for course in courses {
+            if let courseID = Int(course.id), let slots = course.slots {
+                let term = registered[course.id]?.term ?? data.preferences.mainTerm
+                schoolLessons.removeAll { $0.auroraCourseID == courseID }
+                for slot in slots where (1...7).contains(slot.weekday) && (0..<1440).contains(slot.start) && (1..<1440).contains(slot.end) && slot.start < slot.end {
+                    let key = "school:\(owner):\(courseID):\(slot.weekday):\(slot.start):\(slot.end):\(slot.online)"
+                    schoolLessons.append(CalixLesson(id: AuroraWorkspace.uuid(key), title: course.name, term: term,
+                        weekday: slot.weekday, start: slot.start, end: slot.end, room: slot.room, online: slot.online, auroraCourseID: courseID))
+                }
+            }
             registered[course.id] = CanvasCourse(id: course.id, name: course.name, term: registered[course.id]?.term ?? data.preferences.mainTerm)
             if course.modulesVerified == true { validators[course.id] = course.modulesValidator }
             for row in (course.assignments ?? []) + (course.videos ?? []) { events[row.id] = row.event(previous: events[row.id]) }
@@ -642,6 +666,7 @@ struct CanvasSnapshot: Decodable {
         let active = Set(courses.map(\.id))
         data.moduleValidators = validators.filter { active.contains($0.key) }
         data.canvasDeadlineRevision = Self.deadlineRevision
+        data.schoolLessons = schoolLessons
         data.canvasCourses = registered
         data.canvasID = owner
         if courses.isEmpty || courses.contains(where: { $0.assignments != nil || $0.modulesVerified == true || $0.attendance != nil }) {

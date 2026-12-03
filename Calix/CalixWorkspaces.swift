@@ -331,9 +331,10 @@ struct CalixTimetable: View {
 
     var body: some View {
         let selected = term ?? library.data.preferences.mainTerm
-        let terms = Set(library.data.lessons.map(\.term) + [selected, library.data.preferences.mainTerm] +
+        let allLessons = library.data.visibleLessons
+        let terms = Set(allLessons.map(\.term) + [selected, library.data.preferences.mainTerm] +
             Array((library.data.preferences.timetableOffDays ?? [:]).keys)).sorted()
-        let items = library.data.lessons.filter { $0.term == selected }
+        let items = allLessons.filter { $0.term == selected }
         let offDays = Set((library.data.preferences.timetableOffDays?[selected] ?? []).filter { (1...7).contains($0) })
         let online = items.filter(\.online).sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
         let imported = library.data.auroraTimetableColors
@@ -458,7 +459,12 @@ struct CalixTimetable: View {
                 editAfterDetail = item
                 detail = nil
             } remove: {
-                if library.update({ $0.lessons.removeAll { $0.id == item.id } }) { detail = nil }
+                if library.update({ data in
+                    if data.schoolLessons?.contains(where: { $0.id == item.id }) == true {
+                        data.hiddenSchoolLessons = (data.hiddenSchoolLessons ?? []).union([item.id])
+                    }
+                    data.lessons.removeAll { $0.id == item.id }
+                }) { detail = nil }
             }
         }
         .sheet(isPresented: $showTheme) {

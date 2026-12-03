@@ -226,9 +226,54 @@ const supplementVideoDates = async (rows, loadItems) => {
     for (const row of rows) row.due ??= dueByID.get(row.learningItemID) ?? null;
 };
 
-const readAttendance = async (course, courseID, root, attendanceItems) => {
+const weeklySlots = (weeks, course) => {
+    if (!Array.isArray(weeks)) return null;
+    const slots = new Map();
+    const minutes = value => {
+        const match = /^(\d{2}):([0-5]\d)(?::[0-5]\d)?$/.exec(value || "");
+        return match && Number(match[1]) < 24 ? Number(match[1]) * 60 + Number(match[2]) : null;
+    };
+    for (const week of weeks) for (const item of week?.lessons ?? []) {
+        const day = item?.class_date;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) continue;
+        const weekday = new Date(day + "T12:00:00Z").getUTCDay() + 1;
+        const start = minutes(item.class_start_time), end = minutes(item.class_end_time);
+        if (!weekday || start == null || end == null || start >= end) continue;
+        const room = typeof item.classroom === "string" ? clip(item.classroom, 100) : "";
+        slots.set([weekday, start, end].join(":"), {weekday, start, end, room, online: false});
+    }
+    if (!slots.size && (course.course_format === "online" || /[（(]온라인[)）]/.test(course.name || ""))) {
+        slots.set("online", {weekday: 2, start: 540, end: 600, room: "", online: true});
+    }
+    return [...slots.values()];
+};
+
+const schoolPhoto = async value => {
+    if (!value) return null;
+    try {
+        const url = new URL(value, location.origin);
+        const campus = url.origin === location.origin;
+        const publicAvatar = ["secure.gravatar.com", "www.gravatar.com", "gravatar.com"].includes(url.hostname);
+        if (url.protocol !== "https:" || url.username || url.password || (!campus && !publicAvatar) ||
+            /(?:dotted_pic|avatar[-_]default)/i.test(url.pathname)) return null;
+        const res = await fetch(url, {credentials: campus ? "same-origin" : "omit", mode: campus ? "same-origin" : "cors", redirect: campus ? "follow" : "error", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(5000)});
+        if (!res.ok || !/^image\/(?:png|jpeg|webp|gif)(?:;|$)/i.test(res.headers.get("Content-Type") || "")) return null;
+        const reader = res.body.getReader(), chunks = [];
+        let size = 0;
+        for (;;) {
+            const {done, value} = await reader.read();
+            if (done) break;
+            size += value.length;
+            if (size > 2_000_000) { await reader.cancel(); return null; }
+            for (let i = 0; i < value.length; i += 8192) chunks.push(String.fromCharCode(...value.subarray(i, i + 8192)));
+        }
+        return size ? btoa(chunks.join("")) : null;
+    } catch { return null; }
+};
+
+const readAttendance = async (course, courseID, root, attendanceItems, weeksRequest) => {
     const [weeks, statuses, items, summaries] = await Promise.all([
-        request(root + "/lessons", true), request(root + "/lessons/attendances", true),
+        weeksRequest, request(root + "/lessons/attendances", true),
         attendanceItems(), request(root + "/attendance_items/summary?only_use_attendance=true", true)
     ]);
     if (!Array.isArray(weeks.data) || !Array.isArray(statuses.data) || !Array.isArray(items.data?.attendance_items) ||
@@ -258,6 +303,7 @@ const profile = (await request("/api/v1/users/self/profile")).data;
 const owner = id(profile?.id);
 if (!owner) throw Error("AUTH_REQUIRED");
 if (expectedOwner && owner !== expectedOwner) throw Error("ACCOUNT_CHANGED");
+const photoRequest = schoolPhoto(profile.avatar_url);
 const courses = await list("/api/v1/courses?enrollment_type=student&enrollment_state=active&per_page=100");
 if (courses.length > 180) throw Error("COURSE_LIMIT");
 
@@ -461,7 +507,8 @@ const gather = async (row) => {
     const attendanceItems = () => attendanceRequest ??= request(learning + "/attendance_items?include_detail=true", true);
     const submissionPath = base + "/students/submissions?per_page=50";
     const ownSubmissions = rows => rows.filter(row => id(row?.user_id) === owner && id(row.assignment_id));
-    const [assigned, videos, attendance, submissions, assignmentModules] = await Promise.allSettled([
+    const weeksRequest = request(learning + "/lessons", true, null, 5000);
+    const [assigned, videos, attendance, submissions, assignmentModules, weeks] = await Promise.allSettled([
         readAssignments(base),
         (async () => {
             const fallback = typeof window !== "undefined" ? window[Symbol.for("calix.canvas.modules")] : null;
@@ -517,7 +564,7 @@ const gather = async (row) => {
             if (error) throw error;
             return { rows: rows ?? [], validator: response?.validator };
         })(),
-        includeAttendance ? readAttendance(name, courseID, learning, attendanceItems) : Promise.resolve(null),
+        includeAttendance ? readAttendance(name, courseID, learning, attendanceItems, weeksRequest) : Promise.resolve(null),
         (async () => {
             let incomplete = false;
             const rich = ownSubmissions(await list(submissionPath + "&include[]=submission_comments&include[]=rubric_assessment",
@@ -532,7 +579,7 @@ const gather = async (row) => {
             }
             return [...byAssignment.values()];
         })(),
-        readAssignmentModules(base)
+        readAssignmentModules(base), weeksRequest
     ]);
     const enriched = submissions.status === "fulfilled" ? new Map(ownSubmissions(submissions.value)
         .map((row) => [id(row.assignment_id), row])) : new Map();
@@ -611,7 +658,7 @@ const gather = async (row) => {
             feedback: labels.join("\n").slice(0, 6000) || null }];
     }) ?? null;
     const modules = videos.status === "fulfilled" ? videos.value : null;
-    return { id: courseID, name, assignments, videos: modules?.rows ?? null, modulesUnchanged: modules?.unchanged ?? false,
+    return { id: courseID, name, slots: weeks.status === "fulfilled" ? weeklySlots(weeks.value.data, row) : null, assignments, videos: modules?.rows ?? null, modulesUnchanged: modules?.unchanged ?? false,
         modulesPartial: modules?.partial ?? false,
         modulesVerified: !!modules, modulesValidator: modules?.validator ?? null,
         assignmentSource, videoSource: modules ? modules.unchanged ? "cache" : modules.partial ? "partial" : "ok" : failureCode(videos.reason),
@@ -680,6 +727,6 @@ for (const course of output) {
         !row.due && !row.dueKnown && moduleDue ? {...row, due: moduleDue, dueKnown: true} : row);
 }
 publishProgress("saving");
-return JSON.stringify({ owner, courses: output, deadlineReport: {
+return JSON.stringify({ owner, photo: await photoRequest, courses: output, deadlineReport: {
     planner: planner.status, plannerUsed, calendar: calendarStatus, calendarUsed,
 } });

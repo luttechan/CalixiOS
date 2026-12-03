@@ -232,7 +232,22 @@ struct CalixData: Codable {
     var attendance: [CalixAttendance] = []
     var holidays: [String: String] = [:]
     var offDays: [String: String] = [:]
+    var schoolLessons: [CalixLesson]?
+    var hiddenSchoolLessons: Set<UUID>?
+    var schoolPhotoDigest: String?
     var avatar: Data?
+
+    var visibleLessons: [CalixLesson] {
+        let owned = Set(lessons.map(\.id))
+        return lessons + (schoolLessons ?? []).filter { lesson in
+            !owned.contains(lesson.id) && hiddenSchoolLessons?.contains(lesson.id) != true &&
+            !lessons.contains { other in
+                (other.auroraCourseID == lesson.auroraCourseID || other.title == lesson.title) &&
+                (other.term == lesson.term || lesson.term == "기본 학기") &&
+                (other.online && lesson.online || other.weekday == lesson.weekday && other.start == lesson.start && other.end == lesson.end)
+            }
+        }
+    }
     var canvasID: String?
     var moduleValidators: [String: String]?
     var canvasDeadlineRevision: Int?
@@ -244,6 +259,10 @@ struct CalixData: Codable {
     var auroraTimetableColors: AuroraTimetableColors?
 
     mutating func clearSchoolAccount() {
+        schoolLessons = nil
+        hiddenSchoolLessons = nil
+        if let schoolPhotoDigest, CalixAvatar.digest(avatar) == schoolPhotoDigest { avatar = nil }
+        schoolPhotoDigest = nil
         canvasID = nil
         lastSync = nil
         moduleValidators = nil
