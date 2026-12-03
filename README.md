@@ -18,4 +18,4 @@
 
 ## 실행
 
-`Calix.xcodeproj`의 `Calix` 스킴을 실행합니다. GitHub Actions는 iPhone 13 시뮬레이터에서 연동을 검사하고 10개 화면을 캡처합니다.
+`Calix.xcodeproj`의 `Calix` 스킴을 실행합니다. GitHub Actions는 iPhone 13 시뮬레이터에서 연동을 검사하고 18개 화면을 캡처합니다.

@@ -40,8 +40,14 @@ struct CalixChecklist: View {
             ForEach(groups.keys.sorted(), id: \.self) { section in
                 Section(section) {
                     ForEach(groups[section, default: []]) { task in
-                        Button { editing = task } label: {
-                            Label {
+                        HStack(spacing: 10) {
+                            Button { toggle(task) } label: {
+                                Image(systemName: task.done ? "checkmark.circle.fill" : "circle")
+                                    .frame(width: 44, height: 44)
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel(task.done ? Text("완료 취소") : Text("완료"))
+                            Button { editing = task } label: {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(task.title).foregroundStyle(.primary)
                                     let name = task.status ?? (task.done ? "완료" : "계획")
@@ -50,7 +56,10 @@ struct CalixChecklist: View {
                                         .padding(.horizontal, 6).padding(.vertical, 2)
                                         .background(CalixStatusEditor.color(tint ?? "gray").opacity(0.15), in: Capsule())
                                 }
-                            } icon: { Image(systemName: task.done ? "checkmark.circle.fill" : "circle") }
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
                         }
                         .swipeActions(edge: .leading) { Button(task.done ? "완료 취소" : "완료") { toggle(task) } }
                         .swipeActions {
@@ -59,14 +68,17 @@ struct CalixChecklist: View {
                     }
                 }
             }
-            if groups.isEmpty { ContentUnavailableView("표시할 할 일이 없습니다", systemImage: "checklist") }
+            if groups.isEmpty {
+                if search.isEmpty { ContentUnavailableView("표시할 할 일이 없습니다", systemImage: "checklist") }
+                else { ContentUnavailableView.search(text: search) }
+            }
         }
         .navigationTitle("체크리스트")
         .searchable(text: $search)
         .toolbar {
             Menu {
                 Picker("정렬", selection: $sortField) {
-                    ForEach(TaskSort.allCases) { Text($0.rawValue).tag($0) }
+                    ForEach(TaskSort.allCases) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
                 }
                 Toggle("오름차순", isOn: $ascending)
                 Button("상태 편집") { editStatuses = true }
@@ -732,7 +744,7 @@ private struct TimetableLessonDetails: View {
                     Section(LocalizedStringKey(kind.rawValue)) {
                         let events = related.filter { $0.kind == kind }
                         if events.isEmpty { Text("일정 없음").foregroundStyle(.secondary) }
-                        ForEach(events) { item in EventLink(id: item.id, library: library) }
+                        ForEach(events) { item in EventLink(event: item, library: library) }
                     }
                 }
                 Button("수업 삭제", role: .destructive) { showDelete = true }

@@ -14,6 +14,9 @@ struct CalixMore: View {
         case "timetable": CalixTimetable(library: library)
         case "checklist": CalixChecklist(library: library)
         case "grades": CalixGrades(library: library)
+        case "attendance": CalixAttendanceList(library: library)
+        case "journal": CalixDiary(library: library, secret: false)
+        case "secret": CalixDiary(library: library, secret: true)
         case "study": CalixStudy(library: library)
         case "settings": CalixSettings(library: library)
         case "syncing": CampusSyncPreview()
@@ -116,7 +119,7 @@ private struct CalixAttendanceList: View {
                     Section(course) {
                         ForEach(groups[course, default: []].sorted { ($0.date ?? .distantFuture) < ($1.date ?? .distantFuture) }) { row in
                             LabeledContent {
-                                Text(labels[row.status] ?? "미확인")
+                                Text(LocalizedStringKey(labels[row.status] ?? "미확인")).font(.subheadline.weight(.semibold))
                             } label: {
                                 VStack(alignment: .leading) {
                                     Text(row.title)
@@ -153,19 +156,22 @@ private struct CalixDiary: View {
                     ForEach(entries) { entry in
                         Button { editing = entry } label: {
                             VStack(alignment: .leading, spacing: 5) {
-                                Text(entry.title.isEmpty ? "제목 없음" : entry.title).foregroundStyle(.primary)
+                                Group { if entry.title.isEmpty { Text("제목 없음") } else { Text(verbatim: entry.title) } }.foregroundStyle(.primary)
                                 Text(entry.date.formatted(.dateTime.year().month().day())).font(.caption).foregroundStyle(.secondary)
                             }
                         }
                         .swipeActions { Button("삭제", role: .destructive) { library.update { $0.journals.removeAll { $0.id == entry.id } } } }
                     }
-                    if entries.isEmpty { ContentUnavailableView("일기가 없습니다", systemImage: "book.closed") }
+                    if entries.isEmpty {
+                        if search.isEmpty { ContentUnavailableView("일기가 없습니다", systemImage: "book.closed") }
+                        else { ContentUnavailableView.search(text: search) }
+                    }
                 }
                 .searchable(text: $search, prompt: "일기 검색")
                 .toolbar { Button { editing = CalixJournal(secret: secret) } label: { Label("일기 작성", systemImage: "square.and.pencil") } }
             }
         }
-        .navigationTitle(title)
+        .navigationTitle(LocalizedStringKey(title))
         .onChange(of: phase) { _, value in if value == .background && secret { access = false; editing = nil; search = "" } }
         .sheet(item: $editing) { entry in
             EditForm(title: title, initial: entry, valid: { !$0.title.trimmed.isEmpty || !$0.body.trimmed.isEmpty }) { item in
@@ -316,13 +322,13 @@ private struct CalixStudy: View {
             }
             VesperSection(title: "이번 주 집중 기록") {
                 VStack(spacing: 0) {
-                    LabeledContent("합계", value: "\(sessions.reduce(0) { $0 + $1.seconds } / 60)분")
+                    LabeledContent("합계", value: studyDuration(sessions.reduce(0) { $0 + $1.seconds }))
                         .font(.subheadline.weight(.semibold))
                         .padding(16)
                     ForEach(sessions) { row in
                         Divider().padding(.horizontal, 16)
                         LabeledContent(row.started.formatted(.dateTime.month().day().hour().minute().locale(locale)),
-                                       value: "\(row.seconds / 60)분 \(row.seconds % 60)초")
+                                       value: studyDuration(row.seconds))
                             .font(.subheadline.monospacedDigit())
                             .padding(16)
                     }
@@ -331,6 +337,10 @@ private struct CalixStudy: View {
             }
         }
         .navigationTitle("집중 타이머")
+    }
+
+    private func studyDuration(_ seconds: Int) -> String {
+        Duration.seconds(seconds).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated, maximumUnitCount: 2).locale(locale))
     }
 
     private func timerPanel(seconds: Int, progress: Double?) -> some View {
@@ -344,7 +354,7 @@ private struct CalixStudy: View {
                     Circle().strokeBorder(theme.accent.opacity(0.23), lineWidth: 1)
                 }
                 .accessibilityHidden(true)
-            Text(String(format: "%02d:%02d", seconds / 60, seconds % 60))
+            Text(verbatim: seconds >= 3600 ? String(format: "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60) : String(format: "%02d:%02d", seconds / 60, seconds % 60))
                 .font(.system(size: timerSize, weight: .medium).monospacedDigit())
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
@@ -529,7 +539,7 @@ private struct CalixSettings: View {
                 if library.data.preferences.urgentReminders != false {
                     Picker("긴급 알림 시점", selection: optionalSetting(\.urgentMinutes, default: 60)) {
                         ForEach(Array(Set([10, 30, 60, 120, 180, 300, library.data.preferences.urgentMinutes ?? 60])).sorted(), id: \.self) { minutes in
-                            Text(minutes % 60 == 0 ? "\(minutes / 60)시간 전" : "\(minutes)분 전").tag(minutes)
+                            Group { if minutes % 60 == 0 { Text("\(minutes / 60)시간 전") } else { Text("\(minutes)분 전") } }.tag(minutes)
                         }
                     }
                 }

@@ -231,3 +231,13 @@
 "현재 계정과 다릅니다. 설정에서 먼저 로그아웃하세요." = "You signed in with a different account. Sign out in Settings first.";
 "학교 로그인 세션이 끝났습니다. 다시 로그인하세요." = "Your Canvas session expired. Sign in again.";
 "학교 데이터를 읽지 못했습니다. 다시 시도하세요." = "Couldn’t read school data. Try again.";
+"필터 초기화" = "Clear filters";
+"이번 주 집중 기록" = "This week";
+"집중 종료" = "End session";
+"뽀모도로 시작" = "Start Pomodoro";
+"자유 집중 시작" = "Start free focus";
+"뽀모도로 %lld분" = "Pomodoro, %lld min";
+"%lld시간 전" = "%lld h before";
+"%lld분 전" = "%lld min before";
+"등록 학점" = "Registered credits";
+"평균 평점" = "Grade average";

@@ -276,7 +276,7 @@ struct CalixHome: View {
                 HomeScheduleCard(date: now, preference: library.data.preferences, today: today.count, overdue: overdue.count, openDeadlines: openDeadlines)
                 if !today.isEmpty || !overdue.isEmpty {
                     VesperSection(title: "확인할 일정") {
-                        VesperEventRows(events: Array((overdue + today).prefix(5)), library: library, now: now)
+                        VesperEventRows(events: Array((today + Array(overdue.reversed())).prefix(5)), library: library, now: now)
                     }
                 }
                 if !upcoming.isEmpty {
@@ -334,7 +334,7 @@ private struct VesperEventRows: View {
         VStack(spacing: 0) {
             ForEach(events) { event in
                 if event.id != events.first?.id { Divider().padding(.leading, 57) }
-                EventLink(id: event.id, library: library, now: now, showsCourse: showsCourse, showsOverdue: showsOverdue)
+                EventLink(event: event, library: library, now: now, showsCourse: showsCourse, showsOverdue: showsOverdue)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 11)
             }
@@ -359,7 +359,7 @@ private struct HomeScheduleCard: View {
                     Text(date.formatted(.dateTime.month().day().weekday().locale(locale)))
                         .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                     Group {
-                        if preference.homeMessage != "오늘의 학습 일정" { Text(preference.homeMessage) }
+                        if !preference.homeMessage.trimmed.isEmpty && preference.homeMessage != "오늘의 학습 일정" { Text(preference.homeMessage) }
                         else if !preference.nickname.isEmpty { Text(verbatim: preference.nickname) }
                         else { Text("일정") }
                     }
@@ -439,7 +439,19 @@ struct CalixEvents: View {
                         }
                     }
                 }
-                if visible.isEmpty { ContentUnavailableView("일정 없음", systemImage: "calendar") }
+                if visible.isEmpty {
+                    if !search.isEmpty {
+                        ContentUnavailableView.search(text: search)
+                    } else if kind != nil || starredOnly {
+                        ContentUnavailableView {
+                            Label("일정 없음", systemImage: "line.3.horizontal.decrease.circle")
+                        } actions: {
+                            Button("필터 초기화") { kind = nil; starredOnly = false }
+                        }
+                    } else {
+                        ContentUnavailableView("일정 없음", systemImage: "calendar")
+                    }
+                }
             }
         }
         .navigationTitle("마감 보드")
@@ -495,7 +507,7 @@ struct CalixEvents: View {
 
 struct EventLink: View {
     @Environment(\.locale) private var locale
-    let id: String
+    let event: CalixEvent
     let library: CalixLibrary
     var card = false
     var now: Date? = nil
@@ -503,9 +515,9 @@ struct EventLink: View {
     var showsOverdue = true
 
     var body: some View {
-        if let event = library.data.events.first(where: { $0.id == id }) {
+        Group {
             NavigationLink {
-                EventDetails(id: id, library: library)
+                EventDetails(id: event.id, library: library)
             } label: {
                 HStack(spacing: 11) {
                     Image(systemName: event.done ? "checkmark.circle.fill" : event.starred ? "star.fill" : event.kind.symbol)
@@ -761,7 +773,10 @@ struct CalixCourseList: View {
                 .padding(14)
                 .vesperSurface()
             }
-            if names.isEmpty { ContentUnavailableView("표시할 과목이 없습니다", systemImage: "books.vertical") }
+            if names.isEmpty {
+                if !search.isEmpty { ContentUnavailableView.search(text: search) }
+                else { ContentUnavailableView("표시할 과목이 없습니다", systemImage: "books.vertical") }
+            }
         }
         .navigationTitle("과목별 현황")
         .searchable(text: $search, prompt: "과목 검색")
@@ -826,6 +841,7 @@ private struct CalendarMonthGrid: View {
     @Binding var displayed: Date
     let data: CalixData
     @State private var choosingMonth = false
+    @State private var pickerDate = Date()
     private let columns = Array(repeating: GridItem(.flexible(minimum: 24), spacing: 0), count: 7)
 
     private var calendar: Calendar {
@@ -840,6 +856,7 @@ private struct CalendarMonthGrid: View {
         VStack(spacing: 8) {
             HStack(spacing: 0) {
                 Button {
+                    pickerDate = selected
                     choosingMonth = true
                 } label: {
                     HStack(spacing: 6) {
@@ -854,15 +871,18 @@ private struct CalendarMonthGrid: View {
                 .buttonStyle(VesperPressStyle())
                 .popover(isPresented: $choosingMonth) {
                     VStack {
-                        DatePicker("날짜", selection: $displayed, displayedComponents: .date)
+                        DatePicker("날짜", selection: $pickerDate, displayedComponents: .date)
                             .datePickerStyle(.wheel)
                             .labelsHidden()
-                        Button("확인") { choosingMonth = false }.buttonStyle(VesperPrimaryAction())
+                        Button("확인") { selected = pickerDate; displayed = pickerDate; choosingMonth = false }.buttonStyle(VesperPrimaryAction())
                     }
                     .padding()
                     .presentationDetents([.height(300)])
                 }
                 Spacer()
+                if !calendar.isDateInToday(selected) {
+                    Button("오늘") { selected = .now; displayed = selected }.font(.subheadline).frame(minHeight: 44)
+                }
                 monthButton(-1, label: "이전 달", icon: "chevron.left")
                 monthButton(1, label: "다음 달", icon: "chevron.right")
             }
@@ -889,7 +909,7 @@ private struct CalendarMonthGrid: View {
 
     private func monthButton(_ offset: Int, label: LocalizedStringKey, icon: String) -> some View {
         Button {
-            if let month = calendar.date(byAdding: .month, value: offset, to: displayed) { displayed = month }
+            if let month = calendar.date(byAdding: .month, value: offset, to: selected) { displayed = month; selected = month }
         } label: {
             Image(systemName: icon).font(.subheadline.weight(.semibold)).frame(width: 44, height: 44)
         }
