@@ -394,12 +394,31 @@ enum CalixScreenshot {
         do {
             let code = try AuroraPairing(args[index + 1], simulatorFixture: true)
             let id = UUID().uuidString.lowercased().replacingOccurrences(of: "-", with: "")
-            let offer = AuroraOffer(receipt: id, name: "Fixture", changes: [
-                "event": ["m:fixture": .init(base: nil, value: ["title": .text("Vesper 개강 준비")])]
-            ])
+            var data = CalixData()
+            var link = AuroraLinkState(workspace: code.workspace)
+            data.events = [CalixEvent(id: "desktop:manual:fixture-out", title: "Vesper 개강 준비")]
+            data.lessons = [CalixLesson(title: "Vesper Seminar", term: "Spring", weekday: 4)]
+            data.preferences.mainTerm = "Stale"
+            let renderer = UIGraphicsImageRenderer(size: CGSize(width: 12, height: 12))
+            data.avatar = renderer.image { ctx in
+                UIColor.systemRed.setFill()
+                ctx.fill(CGRect(x: 0, y: 0, width: 12, height: 12))
+            }.jpegData(compressionQuality: 0.8)
+            let baseline = AuroraWorkspace.collect(data, link)
+            let offer = AuroraWorkspace.offer(data, link, receipt: id, name: "Fixture")
             let snapshot = try await AuroraConnection.sync(code, offer: offer)
+            AuroraWorkspace.apply(snapshot, baseline: baseline, baselineAvatar: CalixAvatar.digest(data.avatar),
+                                  data: &data, link: &link)
+            let restored = try JSONDecoder().decode(CalixData.self, from: JSONEncoder().encode(data))
+            let echo = AuroraWorkspace.offer(restored, link, receipt: id, name: "Fixture")
+            let lesson = restored.lessons.first { $0.title == "Aurora Seminar" }
+            let received = restored.avatar.flatMap { UIImage(data: $0) } != nil && echo.avatar == nil
+            data.avatar = nil
+            let deletion = AuroraWorkspace.offer(data, link, receipt: id, name: "Fixture").avatar
             let confirmed = await AuroraConnection.confirm(code, receipt: id)
-            report = snapshot.records["event"]?["manual:fixture"]?.revision == "aurora-fixture" && confirmed
+            report = snapshot.records["event"]?["manual:fixture"]?.revision == "aurora-fixture"
+                && received && deletion?.value == "" && deletion?.base == link.avatarAnchor?.aurora
+                && lesson?.weekday == 5 && lesson?.start == 660 && restored.preferences.mainTerm == "Fall" && confirmed
                 ? "PASS" : "Unexpected response"
         } catch {
             report = String(describing: error)

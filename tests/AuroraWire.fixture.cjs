@@ -5,6 +5,7 @@ const { createServer } = require("node:http");
 
 const key = randomBytes(32);
 let receipt;
+let avatar;
 let polls = 0;
 const server = createServer(async (request, response) => {
   try {
@@ -26,7 +27,11 @@ const server = createServer(async (request, response) => {
     const data = JSON.parse(Buffer.concat([decipher.update(frame.subarray(12, -16)), decipher.final()]));
     if (route === "offer") {
       assert.match(data.receipt, /^[a-f0-9]{32}$/);
-      assert.equal(data.changes.event["m:fixture"].value.title, "Vesper 개강 준비");
+      assert.equal(data.changes.event["manual:fixture-out"].value.title, "Vesper 개강 준비");
+      assert.equal(Object.values(data.changes.lesson)[0].value.title, "Vesper Seminar");
+      assert.equal(data.avatarVersion, 1);
+      assert.match(data.avatar.value, /^data:image\/png;base64,iVBOR/);
+      avatar = data.avatar.value;
       receipt = data.receipt;
     } else if (route === "result") {
       assert.equal(data.receipt, receipt);
@@ -39,8 +44,9 @@ const server = createServer(async (request, response) => {
     const reply = { receipt, phase: route === "received" ? "received" : ready ? "complete" : "approval" };
     if (ready && route === "result") {
       reply.snapshot = {
-        records: { event: { "manual:fixture": { revision: "aurora-fixture", value: { title: "Aurora에서 보낸 일정" } } } },
-        conflicts: [], school: [], attendance: [], owner: "", mainTerm: "2026학년도 2학기",
+        avatar,
+        records: { lesson: {"lesson:42": {revision: "fixture-lesson", value: {title: "Aurora Seminar", term: "Fall", weekday: 5, start: 660, end: 720}}}, event: { "manual:fixture": { revision: "aurora-fixture", value: { title: "Aurora에서 보낸 일정" } } } },
+        conflicts: [], school: [], attendance: [], owner: "", mainTerm: "Fall",
       };
     }
     const nonce = randomBytes(12);

@@ -1,3 +1,4 @@
+import CryptoKit
 import ImageIO
 import PhotosUI
 import SwiftUI
@@ -677,6 +678,40 @@ private struct CalixSettings: View {
 }
 
 enum CalixAvatar {
+    private static let prefix = "data:image/png;base64,"
+
+    static func digest(_ data: Data?) -> String {
+        guard let data else { return "" }
+        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func decodeWire(_ wire: String) -> Data? {
+        guard wire.utf8.count <= 400_000, wire.hasPrefix(prefix),
+              let bytes = Data(base64Encoded: String(wire.dropFirst(prefix.count))),
+              let source = CGImageSourceCreateWithData(bytes as CFData, nil),
+              CGImageSourceGetType(source) as String? == UTType.png.identifier,
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let w = props[kCGImagePropertyPixelWidth] as? Int, (1...256).contains(w),
+              let h = props[kCGImagePropertyPixelHeight] as? Int, (1...256).contains(h),
+              CGImageSourceCreateImageAtIndex(source, 0, nil) != nil else { return nil }
+        return bytes
+    }
+
+    static func wirePNG(_ data: Data) -> String? {
+        if data.count <= 299_980 {
+            let wire = prefix + data.base64EncodedString()
+            if decodeWire(wire) != nil { return wire }
+        }
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 192,
+              ] as CFDictionary), let bytes = UIImage(cgImage: image).pngData() else { return nil }
+        let wire = prefix + bytes.base64EncodedString()
+        return wire.utf8.count <= 400_000 ? wire : nil
+    }
+
     static func thumbnail(_ data: Data) -> Data? {
         guard !data.isEmpty, data.count <= 50 * 1024 * 1024,
               let source = CGImageSourceCreateWithData(data as CFData, nil),

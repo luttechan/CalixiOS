@@ -121,6 +121,8 @@ struct AuroraLinkView: View {
                     try Task.checkCancellation()
                     let baseline = AuroraWorkspace.collect(library.data, link)
                     let baselineNickname = library.data.preferences.nickname
+                    let baselineAvatar = CalixAvatar.digest(library.data.avatar)
+                    let baselineTerm = library.data.preferences.mainTerm
                     let baselineSchool = AuroraWorkspace.schoolRows(library.data)
                     let extended = pairing.version == "3"
                     let offer = AuroraWorkspace.offer(library.data, link, receipt: id, name: "Calix Vesper", extended: extended)
@@ -131,12 +133,17 @@ struct AuroraLinkView: View {
                     try Task.checkCancellation()
                     guard library.update({ data in
                         AuroraWorkspace.apply(snapshot, baseline: baseline, baselineNickname: baselineNickname, extended: extended,
-                                              baselineSchool: baselineSchool,
+                                              baselineAvatar: baselineAvatar, baselineTerm: baselineTerm, baselineSchool: baselineSchool,
                                               data: &data, link: &link)
                         data.auroraLink = link
                     }) else { throw AuroraLinkError.save }
                     await AuroraConnection.confirm(pairing, receipt: id)
                     state = "연동 완료"
+                    if snapshot.records["lesson"] == nil {
+                        issue = "시간표가 제외되었습니다. Aurora에서 시간표 잠금을 해제한 뒤 다시 연동하세요."
+                    } else if snapshot.avatar == nil {
+                        issue = "프로필 사진 연동을 지원하는 Aurora로 업데이트하세요."
+                    }
                 } catch is CancellationError {
                     state = "연동 대기"
                 } catch AuroraLinkError.expired {

@@ -114,6 +114,8 @@ struct AuroraLinkState: Codable {
     var native: [String: [String: String]] = [:]
     var lastSync: Date?
     var conflicts = 0
+    var mainTermAnchor: String?
+    var avatarAnchor: NicknameAnchor?
     var nickname: NicknameAnchor?
     var schoolDeadlineOwner: String?
     var schoolDeadlines: [String: Date]?
@@ -141,6 +143,7 @@ struct AuroraSnapshot: Decodable {
     let attendance: [Attendance]
     let owner, mainTerm: String
     let timetableColors: AuroraTimetableColors?
+    let avatar: String?
     let nickname: String?
     let schoolRevision: Int?
 }
@@ -162,6 +165,8 @@ struct AuroraOffer: Encodable {
     }
     let receipt, name: String
     let changes: [String: [String: Change]]
+    var avatarVersion: Int? = nil
+    var avatar: Nickname? = nil
     var schoolOwner: String? = nil
     var nickname: Nickname? = nil
     var school: [School]? = nil
@@ -326,20 +331,42 @@ enum AuroraWorkspace {
         let bases = (school ?? []).reduce(into: [String: String]()) { result, row in
             if let due = deadlines[row.id] { result[row.id] = AuroraCodec.schoolStamp(due) }
         }
+        var photo: AuroraOffer.Nickname?
+        if extended, CalixAvatar.digest(data.avatar) != (link.avatarAnchor?.vesper ?? "") {
+            if let bytes = data.avatar, let wire = CalixAvatar.wirePNG(bytes) {
+                photo = .init(value: wire, base: link.avatarAnchor?.aurora)
+            } else if data.avatar == nil {
+                photo = .init(value: "", base: link.avatarAnchor?.aurora)
+            }
+        }
         return AuroraOffer(receipt: receipt, name: name, changes: changes,
-                           schoolOwner: owner,
+                           avatarVersion: extended ? 1 : nil, avatar: photo, schoolOwner: owner,
                            nickname: edited ? .init(value: nickname, base: link.nickname?.aurora) : nil,
                            school: school, schoolRevision: extended ? 1 : nil, schoolDueBases: extended ? bases : nil)
     }
 
     static func apply(_ snapshot: AuroraSnapshot, baseline: Entries, baselineNickname: String? = nil, extended: Bool = true,
-                      baselineSchool: [String: CalixEvent]? = nil,
+                      baselineAvatar: String? = nil, baselineTerm: String? = nil, baselineSchool: [String: CalixEvent]? = nil,
                       data: inout CalixData, link: inout AuroraLinkState) {
         let before = collect(data, link)
         var conflicts = Set(snapshot.conflicts)
         mergeSchool(snapshot, baseline: baselineSchool, data: &data, link: &link, conflicts: &conflicts)
         if let colors = snapshot.timetableColors { data.auroraTimetableColors = colors }
         let matchingSchool = !snapshot.owner.isEmpty && (data.canvasID ?? data.auroraSchoolOwner) == snapshot.owner
+        if let photo = snapshot.avatar, !conflicts.contains("profile/avatar") {
+            let current = CalixAvatar.digest(data.avatar)
+            if let baselineAvatar, current != baselineAvatar {
+                conflicts.insert("profile/avatar")
+            } else if photo.isEmpty || CalixAvatar.decodeWire(photo) != nil {
+                let revision = photo.isEmpty ? "" : AuroraCodec.identifier("photo", photo)
+                if link.avatarAnchor?.aurora != revision || link.avatarAnchor?.vesper != current {
+                    data.avatar = photo.isEmpty ? nil : CalixAvatar.decodeWire(photo)
+                }
+                link.avatarAnchor = .init(aurora: revision, vesper: CalixAvatar.digest(data.avatar))
+            } else {
+                conflicts.insert("profile/avatar")
+            }
+        }
         if let nickname = snapshot.nickname, !conflicts.contains("profile/nickname") {
             if let baselineNickname, data.preferences.nickname != baselineNickname {
                 conflicts.insert("profile/nickname")
@@ -386,8 +413,15 @@ enum AuroraWorkspace {
             }
         }
         if (data.lessons.contains(where: { $0.term == snapshot.mainTerm }) || data.preferences.timetableOffDays?[snapshot.mainTerm] != nil)
-            && data.preferences.mainTerm == "기본 학기" {
-            data.preferences.mainTerm = snapshot.mainTerm
+            && snapshot.records["lesson"] != nil {
+            let local = data.preferences.mainTerm
+            if baselineTerm == nil || baselineTerm == local {
+                if local == "기본 학기" || local == link.mainTermAnchor ||
+                    !data.lessons.contains(where: { $0.term == local }) && data.preferences.timetableOffDays?[local] == nil {
+                    data.preferences.mainTerm = snapshot.mainTerm
+                }
+            }
+            link.mainTermAnchor = snapshot.mainTerm
         }
         link.lastSync = .now
         link.conflicts = conflicts.count
