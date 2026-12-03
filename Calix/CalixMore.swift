@@ -78,7 +78,7 @@ struct CalixMore: View {
             .padding(.vertical, 8)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(VesperPressStyle())
     }
 }
 
@@ -293,43 +293,96 @@ private struct JournalTextArea: UIViewRepresentable {
 private struct CalixStudy: View {
     let library: CalixLibrary
     @Environment(\.locale) private var locale
+    @Environment(\.vesperTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .largeTitle) private var timerSize: CGFloat = 49
     @State private var minutes = 25
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            let focus = library.data.focus
-            let elapsed = focus.map { max(0, Int(context.date.timeIntervalSince($0.started))) } ?? 0
-            let remaining = focus?.seconds.map { max(0, $0 - elapsed) } ?? elapsed
-            let week = Calendar.current.dateInterval(of: .weekOfYear, for: context.date)
-            let sessions = library.data.focusHistory.filter { week?.contains($0.started) == true }.sorted { $0.started > $1.started }
-            List {
-                Section {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(String(format: "%02d:%02d", remaining / 60, remaining % 60))
-                            .font(.system(size: 48, weight: .semibold, design: .rounded)).monospacedDigit()
-                        if focus != nil {
-                            Button("집중 종료") { library.stopFocus() }.buttonStyle(VesperPrimaryAction())
-                        }
-                    }.padding(.vertical, 10)
+        let focus = library.data.focus
+        let week = Calendar.current.dateInterval(of: .weekOfYear, for: .now)
+        let sessions = library.data.focusHistory.filter { week?.contains($0.started) == true }.sorted { $0.started > $1.started }
+        VesperPage {
+            if let focus {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    let elapsed = max(0, Int(context.date.timeIntervalSince(focus.started)))
+                    let remaining = focus.seconds.map { max(0, $0 - elapsed) } ?? elapsed
+                    let progress = focus.seconds.map { 1 - Double(remaining) / Double(max(1, $0)) }
+                    timerPanel(seconds: remaining, progress: progress)
+                        .onChange(of: context.date, initial: true) { _, now in library.finishFocusIfNeeded(now) }
                 }
-                if focus == nil {
-                    Section("새 집중 세션") {
-                        Stepper("뽀모도로 \(minutes)분", value: $minutes, in: 5...120, step: 5)
-                        Button("뽀모도로 시작") { library.startFocus(seconds: minutes * 60) }
-                        Button("자유 집중 시작") { library.startFocus(seconds: nil) }
-                    }
-                }
-                Section("이번 주 집중 기록") {
+            } else {
+                timerPanel(seconds: minutes * 60, progress: nil)
+            }
+            VesperSection(title: "이번 주 집중 기록") {
+                VStack(spacing: 0) {
                     LabeledContent("합계", value: "\(sessions.reduce(0) { $0 + $1.seconds } / 60)분")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(16)
                     ForEach(sessions) { row in
+                        Divider().padding(.horizontal, 16)
                         LabeledContent(row.started.formatted(.dateTime.month().day().hour().minute().locale(locale)),
                                        value: "\(row.seconds / 60)분 \(row.seconds % 60)초")
+                            .font(.subheadline.monospacedDigit())
+                            .padding(16)
                     }
                 }
+                .vesperSurface()
             }
-            .onChange(of: context.date) { _, now in library.finishFocusIfNeeded(now) }
         }
         .navigationTitle("집중 타이머")
+    }
+
+    private func timerPanel(seconds: Int, progress: Double?) -> some View {
+        VStack(spacing: 18) {
+            Image(systemName: library.data.focus == nil ? "timer" : "hourglass")
+                .font(.title3.weight(.medium))
+                .foregroundStyle(theme.accent)
+                .frame(width: 54, height: 54)
+                .background(theme.accent.opacity(0.10), in: Circle())
+                .overlay {
+                    Circle().strokeBorder(theme.accent.opacity(0.23), lineWidth: 1)
+                }
+                .accessibilityHidden(true)
+            Text(String(format: "%02d:%02d", seconds / 60, seconds % 60))
+                .font(.system(size: timerSize, weight: .medium).monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .contentTransition(.numericText(countsDown: progress != nil))
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: seconds)
+            if let progress {
+                ProgressView(value: progress)
+                    .tint(theme.accent)
+                    .animation(reduceMotion ? nil : .linear(duration: 0.28), value: progress)
+            }
+            if library.data.focus != nil {
+                Button("집중 종료") { library.stopFocus() }.buttonStyle(VesperPrimaryAction())
+            } else {
+                Stepper("뽀모도로 \(minutes)분", value: $minutes, in: 5...120, step: 5)
+                    .font(.subheadline.weight(.medium))
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { startActions }
+                    VStack(spacing: 8) { startActions }
+                }
+            }
+        }
+        .padding(22)
+        .frame(maxWidth: .infinity)
+        .vesperSurface(featured: true)
+    }
+
+    @ViewBuilder private var startActions: some View {
+        Button("뽀모도로 시작") { library.startFocus(seconds: minutes * 60) }
+            .buttonStyle(VesperPrimaryAction())
+        Button { library.startFocus(seconds: nil) } label: {
+            Text("자유 집중 시작")
+                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 14)
+                .frame(minHeight: 44)
+                .foregroundStyle(.primary)
+                .background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 11))
+        }
+        .buttonStyle(VesperPressStyle())
     }
 }
 

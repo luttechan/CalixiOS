@@ -6,11 +6,27 @@ struct CalixRoot: View {
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var introPending = true
     #if DEBUG
     @State private var tab = CalixScreenshot.tab
     #else
     @State private var tab = 0
     #endif
+
+    private var showcaseIntro: Bool {
+        #if DEBUG
+        CalixScreenshot.page == "intro"
+        #else
+        false
+        #endif
+    }
+
+    private var showsIntro: Bool {
+        #if DEBUG
+        if CalixScreenshot.page != nil { return showcaseIntro }
+        #endif
+        return introPending && !reduceMotion && !library.locked && !library.unavailable
+    }
 
     var body: some View {
         let theme = library.data.preferences.theme
@@ -40,15 +56,30 @@ struct CalixRoot: View {
                 CalixSchoolProfileSetup(library: library)
             } else {
                 TabView(selection: $tab) {
-                    NavigationStack { CalixHome(library: library, openDeadlines: { changeTab(1) }) }
+                    NavigationStack {
+                        CalixHome(library: library, openDeadlines: { changeTab(1) })
+                            .modifier(VesperTabEntrance(active: tab == 0))
+                    }
                         .tabItem { Label("홈", systemImage: "house") }.tag(0)
-                    NavigationStack { CalixEvents(library: library) }
+                    NavigationStack {
+                        CalixEvents(library: library)
+                            .modifier(VesperTabEntrance(active: tab == 1))
+                    }
                         .tabItem { Label("일정", systemImage: "tray.full") }.tag(1)
-                    NavigationStack { CalixCalendar(library: library) }
+                    NavigationStack {
+                        CalixCalendar(library: library)
+                            .modifier(VesperTabEntrance(active: tab == 2))
+                    }
                         .tabItem { Label("달력", systemImage: "calendar") }.tag(2)
-                    NavigationStack { CalixCourseList(library: library) }
+                    NavigationStack {
+                        CalixCourseList(library: library)
+                            .modifier(VesperTabEntrance(active: tab == 3))
+                    }
                         .tabItem { Label("과목", systemImage: "books.vertical") }.tag(3)
-                    NavigationStack { CalixMore(library: library) }
+                    NavigationStack {
+                        CalixMore(library: library)
+                            .modifier(VesperTabEntrance(active: tab == 4))
+                    }
                         .tabItem { Label("더 보기", systemImage: "ellipsis") }.tag(4)
                 }
             }
@@ -58,6 +89,25 @@ struct CalixRoot: View {
         .environment(\.vesperTheme, theme)
         .tint(theme.controlInk)
         .preferredColorScheme(theme.forcesDark ? .dark : .light)
+        .accessibilityHidden(showsIntro)
+        .allowsHitTesting(!showsIntro)
+        .overlay {
+            if showsIntro {
+                VesperIntro(showcase: showcaseIntro) {
+                    withAnimation(.easeOut(duration: 0.24)) { introPending = false }
+                }
+                .transition(.opacity)
+            }
+        }
+        .onChange(of: phase) { _, value in
+            if value == .background { introPending = false }
+        }
+        .onChange(of: reduceMotion, initial: true) { _, value in
+            if value { introPending = false }
+        }
+        .onChange(of: library.locked || library.unavailable, initial: true) { _, value in
+            if value { introPending = false }
+        }
         .overlay {
             if phase == .background && library.data.preferences.lockOnBackground {
                 Rectangle().fill(.background).ignoresSafeArea()
@@ -72,7 +122,7 @@ struct CalixRoot: View {
 
     private func changeTab(_ value: Int) {
         guard tab != value else { return }
-        withAnimation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.78)) { tab = value }
+        tab = value
     }
 
 }
@@ -159,6 +209,7 @@ extension CalixTheme {
 
 struct VesperPrimaryAction: ButtonStyle {
     @Environment(\.vesperTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
@@ -169,6 +220,8 @@ struct VesperPrimaryAction: ButtonStyle {
             .frame(minHeight: 44)
             .background(theme.accent, in: RoundedRectangle(cornerRadius: 11))
             .opacity(!enabled ? 0.50 : configuration.isPressed ? 0.82 : 1)
+            .scaleEffect(enabled && configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: configuration.isPressed)
     }
 }
 
@@ -205,36 +258,6 @@ enum CalixContrast {
         var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 1
         color.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
         return [Double(red), Double(green), Double(blue)]
-    }
-}
-
-private struct VesperBackdrop: View {
-    let theme: CalixTheme
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
-    var body: some View {
-        GeometryReader { proxy in
-            let dark = colorScheme == .dark
-            let radius = max(140, min(proxy.size.width, proxy.size.height))
-            ZStack {
-                Color(uiColor: .systemGroupedBackground)
-                if !reduceTransparency {
-                    RadialGradient(
-                        colors: [Color(hue: theme.hue, saturation: 0.57, brightness: dark ? 0.57 : 0.91)
-                            .opacity(dark ? 0.11 : 0.10), .clear],
-                        center: UnitPoint(x: 0.15, y: 0.10), startRadius: 0, endRadius: radius
-                    )
-                    RadialGradient(
-                        colors: [Color(hue: theme.secondaryHue, saturation: 0.48, brightness: dark ? 0.61 : 0.94)
-                            .opacity(dark ? 0.09 : 0.10), .clear],
-                        center: UnitPoint(x: 0.95, y: 0.64), startRadius: 0, endRadius: radius * 0.88
-                    )
-                }
-            }
-        }
-        .accessibilityHidden(true)
-        .allowsHitTesting(false)
     }
 }
 
@@ -300,13 +323,6 @@ struct VesperSection<Content: View>: View {
     }
 }
 
-extension View {
-    func vesperSurface() -> some View {
-        self.background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
-            .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(.primary.opacity(0.11)).allowsHitTesting(false) }
-    }
-}
-
 private struct VesperEventRows: View {
     let events: [CalixEvent]
     let library: CalixLibrary
@@ -328,6 +344,7 @@ private struct VesperEventRows: View {
 }
 
 private struct HomeScheduleCard: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
     let date: Date
     let preference: CalixPreferences
@@ -355,7 +372,7 @@ private struct HomeScheduleCard: View {
                         .frame(width: 44, height: 44)
                         .background(.primary.opacity(0.07), in: Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(VesperPressStyle())
                 .accessibilityLabel(Text("마감 보드 열기"))
             }
             ViewThatFits(in: .horizontal) {
@@ -372,12 +389,15 @@ private struct HomeScheduleCard: View {
         .padding(21)
         .frame(maxWidth: .infinity, alignment: .leading)
         .foregroundStyle(.primary)
-        .vesperSurface()
+        .vesperSurface(featured: true)
     }
 
     private func metric(_ title: LocalizedStringKey, _ count: Int, _ symbol: String) -> some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text(count.formatted()).font(.title.weight(.bold).monospacedDigit())
+            Text(count.formatted())
+                .font(.title.weight(.bold).monospacedDigit())
+                .contentTransition(.numericText(value: Double(count)))
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.23), value: count)
             Label {
                 Text(title)
             } icon: {
@@ -393,6 +413,7 @@ private struct HomeScheduleCard: View {
 }
 
 struct CalixEvents: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let library: CalixLibrary
     @State private var search = ""
     @State private var kind: EventKind?
@@ -465,8 +486,9 @@ struct CalixEvents: View {
                 .frame(minHeight: 44)
                 .background(selected ? Color.primary : Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
                 .overlay { Capsule().strokeBorder(.primary.opacity(0.13)).allowsHitTesting(false) }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: selected)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(VesperPressStyle())
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -520,7 +542,7 @@ struct EventLink: View {
                     if card { RoundedRectangle(cornerRadius: 15).strokeBorder(.primary.opacity(0.07)).allowsHitTesting(false) }
                 }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(VesperPressStyle())
         }
     }
 
@@ -797,6 +819,7 @@ struct CalixCalendar: View {
 }
 
 private struct CalendarMonthGrid: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
     @Environment(\.vesperTheme) private var theme
     @Binding var selected: Date
@@ -820,12 +843,15 @@ private struct CalendarMonthGrid: View {
                     choosingMonth = true
                 } label: {
                     HStack(spacing: 6) {
-                        Text(displayed.formatted(.dateTime.year().month(.wide).locale(locale))).font(.headline)
+                        Text(displayed.formatted(.dateTime.year().month(.wide).locale(locale)))
+                            .font(.headline)
+                            .contentTransition(.opacity)
+                            .animation(reduceMotion ? nil : .easeOut(duration: 0.21), value: displayed)
                         Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
                     }
                 }
                 .foregroundStyle(.primary)
-                .buttonStyle(.plain)
+                .buttonStyle(VesperPressStyle())
                 .popover(isPresented: $choosingMonth) {
                     VStack {
                         DatePicker("날짜", selection: $displayed, displayedComponents: .date)
@@ -867,7 +893,7 @@ private struct CalendarMonthGrid: View {
         } label: {
             Image(systemName: icon).font(.subheadline.weight(.semibold)).frame(width: 44, height: 44)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(VesperPressStyle())
         .foregroundStyle(theme.accent)
         .accessibilityLabel(Text(label))
     }
@@ -886,12 +912,13 @@ private struct CalendarMonthGrid: View {
                     .frame(width: 32, height: 32)
                     .background(chosen ? theme.accent.opacity(0.16) : Color.clear, in: Circle())
                     .overlay { if today { Circle().strokeBorder(theme.accent, lineWidth: 1.3) } }
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: chosen)
                 Circle().fill(marked ? theme.accent : Color.clear).frame(width: 4, height: 4)
             }
             .frame(maxWidth: .infinity, minHeight: 43)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(VesperPressStyle())
         .accessibilityLabel(Text(day.formatted(.dateTime.year().month().day().weekday().locale(locale))))
         .accessibilityHint(marked ? Text("일정 있음") : Text(verbatim: ""))
         .accessibilityAddTraits(chosen ? .isSelected : [])

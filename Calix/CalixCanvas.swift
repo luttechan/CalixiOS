@@ -257,6 +257,7 @@ struct CampusSyncLayer<Page: View>: View {
 }
 
 struct CampusSyncStatus: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
     @Environment(\.vesperTheme) private var theme
     @ObservedObject var relay: CanvasProgressRelay
@@ -275,6 +276,7 @@ struct CampusSyncStatus: View {
                     Text("동기화 중").font(.title.weight(.bold)).accessibilityAddTraits(.isHeader)
                     Text("화면을 전환하지 마십시오. 동기화중입니다.")
                         .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 }
                 if let progress = relay.progress {
                     VStack(alignment: .leading, spacing: 12) {
@@ -283,6 +285,8 @@ struct CampusSyncStatus: View {
                             ProgressView().controlSize(.small)
                         } else {
                             ProgressView(value: Double(progress.completed), total: Double(progress.total))
+                                .tint(theme.accent)
+                                .animation(reduceMotion ? nil : .easeOut(duration: 0.24), value: progress.completed)
                             TimelineView(.periodic(from: .now, by: 1)) { _ in
                                 estimateLabel(progress).font(.footnote.monospacedDigit())
                             }
@@ -290,12 +294,12 @@ struct CampusSyncStatus: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(18)
-                    .vesperSurface()
+                    .vesperSurface(featured: true)
                 }
                 Button(action: cancel) {
                     Text("중단").font(.body.weight(.semibold)).padding(.horizontal, 18).frame(minHeight: 44)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(VesperPressStyle())
                 .background(.primary.opacity(0.08), in: Capsule())
             }
             .multilineTextAlignment(.center)
@@ -306,7 +310,7 @@ struct CampusSyncStatus: View {
             .frame(maxWidth: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background { VesperBackdrop(theme: theme).ignoresSafeArea() }
     }
 
     private func stageLabel(_ progress: CanvasSyncProgress) -> Text {
