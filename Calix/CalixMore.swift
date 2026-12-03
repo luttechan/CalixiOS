@@ -131,6 +131,7 @@ private struct CalixAttendanceList: View {
                 }
             }
         }
+        .vesperListBackground()
         .navigationTitle("출결")
     }
 }
@@ -171,6 +172,7 @@ private struct CalixDiary: View {
                 .toolbar { Button { editing = CalixJournal(secret: secret) } label: { Label("일기 작성", systemImage: "square.and.pencil") } }
             }
         }
+        .vesperListBackground()
         .navigationTitle(LocalizedStringKey(title))
         .onChange(of: phase) { _, value in if value == .background && secret { access = false; editing = nil; search = "" } }
         .sheet(item: $editing) { entry in
@@ -461,6 +463,7 @@ private struct CalixSettings: View {
                         }
                         .accessibilityAddTraits(library.data.preferences.theme == theme ? .isSelected : [])
                     }
+                    .vesperListBackground()
                     .navigationTitle("테마")
                 } label: {
                     LabeledContent("테마") { Text(LocalizedStringKey(library.data.preferences.theme.rawValue)) }
@@ -486,6 +489,7 @@ private struct CalixSettings: View {
                 if let url = URL(string: "https://luttechan.github.io/calix/vesper/") { Link("Calix Vesper", destination: url) }
             }
         }
+        .vesperListBackground()
         .navigationTitle("설정")
         .task(id: avatar) { await applyAvatar() }
         .sheet(isPresented: $editingProfile) {

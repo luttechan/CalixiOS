@@ -181,7 +181,19 @@ private struct VesperSurface: ViewModifier {
     }
 }
 
+private struct VesperListBackground: ViewModifier {
+    @Environment(\.vesperTheme) private var theme
+
+    func body(content: Content) -> some View {
+        content
+            .scrollContentBackground(.hidden)
+            .background { VesperBackdrop(theme: theme).ignoresSafeArea() }
+    }
+}
+
 extension View {
+    func vesperListBackground() -> some View { modifier(VesperListBackground()) }
+
     func vesperSurface(featured: Bool = false) -> some View {
         modifier(VesperSurface(featured: featured))
     }
