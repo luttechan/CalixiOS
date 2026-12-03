@@ -812,22 +812,22 @@ struct CalixGrades: View {
                                 .font(.title2.weight(.semibold).monospacedDigit())
                                 .foregroundStyle(.primary)
                         }
-                    LabeledContent("등록 학점", value: included.reduce(0.0) { $0 + $1.credits }.formatted())
-                    LabeledContent("취득 학점", value: included.filter { $0.mark == "P" || (gradePoints($0.mark, scale: scale) ?? 0) > 0 }.reduce(0.0) { $0 + $1.credits }.formatted())
+                        LabeledContent("등록 학점", value: included.reduce(0.0) { $0 + $1.credits }.formatted())
+                        LabeledContent("취득 학점", value: included.filter { $0.mark == "P" || (gradePoints($0.mark, scale: scale) ?? 0) > 0 }.reduce(0.0) { $0 + $1.credits }.formatted())
                     }
                     Section("과목") {
-                    ForEach(items.filter { search.isEmpty || $0.title.localizedCaseInsensitiveContains(search) }.sorted { $0.title < $1.title }) { item in
-                        Button { editing = item } label: {
-                            LabeledContent {
-                                VStack(alignment: .trailing) {
-                                    Text(item.mark.isEmpty ? "–" : item.mark).fontWeight(.semibold)
-                                    Text("\(item.credits.formatted())학점").font(.caption).foregroundStyle(.secondary)
-                                }
-                            } label: { Text(verbatim: item.title) }
-                        }.buttonStyle(.plain)
-                            .swipeActions { Button("삭제", role: .destructive) { library.update { $0.grades.removeAll { $0.id == item.id } } } }
+                        ForEach(items.filter { search.isEmpty || $0.title.localizedCaseInsensitiveContains(search) }.sorted { $0.title < $1.title }) { item in
+                            Button { editing = item } label: {
+                                LabeledContent {
+                                    VStack(alignment: .trailing) {
+                                        Text(item.mark.isEmpty ? "–" : item.mark).fontWeight(.semibold)
+                                        Text("\(item.credits.formatted())학점").font(.caption).foregroundStyle(.secondary)
+                                    }
+                                } label: { Text(verbatim: item.title) }
+                            }.buttonStyle(.plain)
+                                .swipeActions { Button("삭제", role: .destructive) { library.update { $0.grades.removeAll { $0.id == item.id } } } }
+                        }
                     }
-                }
                 }
                 .searchable(text: $search, prompt: "과목 검색")
                 .toolbar {
