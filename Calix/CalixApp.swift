@@ -450,7 +450,7 @@ enum CalixScreenshot {
         case "deadlines", "deadlines-light", "deadlines-large": 1
         case "calendar": 2
         case "courses": 3
-        case "more", "aurora-link", "timetable", "checklist", "grades", "study", "settings", "syncing", "attendance", "journal", "secret": 4
+        case "more", "aurora-link", "timetable", "checklist", "grades", "study", "settings", "settings-school", "settings-data", "settings-profile", "syncing", "attendance", "journal", "secret": 4
         default: 0
         }
     }
@@ -500,6 +500,15 @@ enum CalixScreenshot {
         result.focusHistory = [
             CalixFocusRecord(id: UUID(), started: now, seconds: 1500),
             CalixFocusRecord(id: UUID(), started: now.addingTimeInterval(-86400), seconds: 2400),
+        ]
+        result.attendance = [
+            CalixAttendance(id: "guide-1", course: "기업가정신", title: "12주차 1차시", status: "attendance", date: due(-5)),
+            CalixAttendance(id: "guide-2", course: "아카데믹 영어", title: "12주차 2차시", status: "excused", date: due(-4)),
+            CalixAttendance(id: "guide-3", course: "세계문화의 이해", title: "13주차 1차시", status: "late", date: due(-2)),
+        ]
+        result.journals = [
+            CalixJournal(date: now, title: "오늘의 학습 일기", body: "복습 노트를 정리하고 발표 연습을 했다."),
+            CalixJournal(date: now.addingTimeInterval(-86400), title: "발표 준비", body: "발표 순서를 정하고 참고 자료를 읽었다."),
         ]
         return result
     }

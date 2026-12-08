@@ -19,7 +19,7 @@ struct CalixMore: View {
         case "journal": CalixDiary(library: library, secret: false)
         case "secret": CalixDiary(library: library, secret: true)
         case "study": CalixStudy(library: library)
-        case "settings": CalixSettings(library: library)
+        case "settings", "settings-school", "settings-data", "settings-profile": CalixSettings(library: library)
         case "syncing": CampusSyncPreview()
         default: workspace
         }
@@ -414,6 +414,24 @@ private struct CalixSettings: View {
     @State private var about = false
 
     var body: some View {
+        #if DEBUG
+        ScrollViewReader { proxy in
+            settingsForm.task {
+                try? await Task.sleep(for: .milliseconds(350))
+                switch CalixScreenshot.page {
+                case "settings-school": proxy.scrollTo("guide-school", anchor: .center)
+                case "settings-data": proxy.scrollTo("guide-data", anchor: .center)
+                case "settings-profile": editingProfile = true
+                default: break
+                }
+            }
+        }
+        #else
+        settingsForm
+        #endif
+    }
+
+    private var settingsForm: some View {
         Form {
             Section("프로필") {
                 Button { editingProfile = true } label: {
@@ -481,7 +499,7 @@ private struct CalixSettings: View {
             notificationSection
             schoolSection
             Section("데이터 관리") {
-                Button("iOS 데이터 백업") { exportBackup() }
+                Button("iOS 데이터 백업") { exportBackup() }.id("guide-data")
                 Button("Calix 백업 가져오기") { backupImport = true }
                 Button("기기 데이터 초기화", role: .destructive) { confirmReset = true }
             }
@@ -559,6 +577,7 @@ private struct CalixSettings: View {
             NavigationLink { CalixCanvas(library: library) } label: {
                 Label("학교 동기화", systemImage: "arrow.triangle.2.circlepath")
             }
+            .id("guide-school")
             Toggle("출결 동기화", isOn: optionalSetting(\.syncAttendance, default: library.data.preferences.showAttendance))
                 .tint(theme.accent)
             Button { confirmSignOut = true } label: { Label("로그아웃", systemImage: "rectangle.portrait.and.arrow.right") }
