@@ -49,7 +49,7 @@ extension Cottage {
         due=1800-totalCredited%1800
         stats["days"] = .whole(totals.values.filter{$0>=600}.count)
         stats["fruit"] = .whole(level)
-        stats["bond"] = .whole(c.ranks.filter{affinity>=$0}.count)
+        stats["bond"] = .whole(c.ranks.filter{max(affinity,secondary?.affinity ?? 0)>=$0}.count)
         if personalStats.field("today") != today {
             personalStats["today"] = .text(today)
             personalStats["watered_today"] = .flag(false)
@@ -199,10 +199,10 @@ extension Cottage {
             if action=="pin"{memories["pin"]=item}
             else {memories["seen"] = .names(memories.subtree("seen").strings+[key])}
         case "bond":
-            if bondDay != day {bondDay=day;used=[];studied=false}
+            if bondDay != day {bondDay=day;used=[];studied=personalStats.field("claimedDay")==day}
             let act=item["action"].string
             guard let earned=["greet":2,"walk":3,"gift":2,"study":4][act],!used.contains(act),affinity<(c.ranks.last ?? 185) else {throw RoomIssue.reached}
-            if act=="study" {guard !studied,personalStats.number("todaySeconds")>=600 else{throw RoomIssue.bond};studied=true}
+            if act=="study" {guard !studied,personalStats.number("todaySeconds")>=600 else{throw RoomIssue.bond};studied=true;personalStats["claimedDay"] = .text(day)}
             else {used.append(act)}
             let extra=act=="gift" && item["gift"].string==(who=="clone" ? "ribbon":"chocolate")
             affinity=min(c.ranks.last ?? 185,affinity+earned+(extra ? 1:0))
@@ -235,11 +235,14 @@ extension Cottage {
 extension StudyDeskData {
     mutating func receiveCottage(_ snapshot:DeskRow) {
         guard var updated=Cottage(snapshot),let c=CottageCatalogue.shared else {connectedRoom=nil;return}
+        updated.loadSecondary(snapshot)
+        let visible=companionID ?? updated.who
         let queue=edits.filter{$0.value.kind=="room"}.sorted{($0.value.value?.number("sequence") ?? 0)<($1.value.value?.number("sequence") ?? 0)}
         for (key,entry) in queue {
             guard let row=entry.value else{continue}
             var draft=updated
-            guard draft.roll==row.field("turn"),
+            draft.select(row.field("who"))
+            guard draft.who==row.field("who"),draft.roll==row.field("turn"),
                   let replay=try? draft.command(RoomChange(row.field("action"),row.subtree("item")),c:c,day:row.field("day")),
                   replay.0["expect"]==row["expect"] else {
                 conflicts[key]=entry;edits[key]=nil;continue
@@ -247,6 +250,7 @@ extension StudyDeskData {
             draft.serial=row.number("sequence")
             updated=draft
         }
+        updated.select(visible)
         connectedRoom=updated
     }
 }
@@ -257,6 +261,7 @@ extension StudyDeskData {
     var issue=""
     var lastPrize:RoomPrize?
     var haptic=0
+    var localOnly=false
     var reaction=FriendBeat()
     var selectedFood=0
     var activeTier:Int {
@@ -273,7 +278,13 @@ extension StudyDeskData {
         refresh()
     }
     func refresh() {
-        var input=library.desk.connectedRoom ?? Cottage(library.desk.records) ?? library.desk.localRoom ?? Cottage()
+        let desk=library.desk
+        let linked=localOnly ? nil:desk.connectedRoom ?? Cottage(desk.records)
+        var input=linked ?? desk.localRoom ?? Cottage()
+        if !input.hasPC && desk.localRoom==nil {input.who="clone"}
+        let wantsGana=(desk.companionID ?? input.who)=="gana"
+        let hasPack=desk.records.subtree("workshop")["who"].string=="gana"
+        input.select(wantsGana && (hasPack || AssistantPass.resident() != nil) ? "gana":"clone")
         if !input.hasPC {
             input.awardFocus(library.data.focusHistory,catalog)
             if input.totalCredited>0 && input.totalCredited != library.desk.localRoom?.totalCredited {
@@ -281,7 +292,9 @@ extension StudyDeskData {
             }
         }
         #if DEBUG
-        if let shot=CalixScreenshot.page,["cottage","atelier","cottage-map","loot","interior","souvenir","forge","craft","garden"].contains(shot),input.name.isEmpty {input=CottageChecks.display(catalog)}
+        if let shot=CalixScreenshot.page,["cottage","atelier","cottage-map","loot","interior","souvenir","forge","craft","garden","cocoa"].contains(shot),input.name.isEmpty {input=CottageChecks.display(catalog)
+            if shot=="cocoa" {input.who="gana";input.name="코코아 다락방";input.room.plan=nil}
+        }
         #endif
         state=input
     }
@@ -289,7 +302,10 @@ extension StudyDeskData {
         do {
             guard !state.hasPC || pending<2500 else{throw RoomIssue.full}
             var draft=state
-            let (row,prize)=try draft.command(change,c:catalog,day:day)
+            let command=try draft.command(change,c:catalog,day:day)
+            var row=command.0
+            let prize=command.1
+            if draft.who=="gana" && draft.hasPC, let ticket=AssistantPass.receipt(row) {row["castTicket"]=ticket}
             guard library.revise({desk in
                 if draft.hasPC {desk.connectedRoom=draft;desk.save("room",row)}
                 else {desk.localRoom=draft}

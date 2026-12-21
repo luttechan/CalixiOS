@@ -64,6 +64,7 @@ struct StudyDeskData: Codable {
     var exams: [DeskRow] = []
     var papers: [DeskRow] = []
     var favoriteFruit:Int?
+    var companionID:String?
     var connectedRoom:Cottage?
     var localRoom:Cottage?
     var examStart: Date?
@@ -282,7 +283,8 @@ struct MobileCloudView: View {
                 var link = library.data.auroraLink ?? AuroraLinkState(workspace:packet.workspace)
                 guard link.workspace == packet.workspace, last.revision <= revision,
                       last.owner == nil || last.owner == uid else { throw ExchangeIssue.mismatch }
-                var desk = last
+                var desk = library.desk
+                guard desk.revision==last.revision,desk.owner==last.owner else { throw ExchangeIssue.mismatch }
                 if revision > desk.revision {
                     let before = library.data
                     desk.receive(packet,account:uid,revision:revision)
@@ -293,7 +295,11 @@ struct MobileCloudView: View {
                         data.studyDesk = desk
                     }) else { throw AuroraLinkError.save }
                 }
-                let outgoing = AuroraWorkspace.offer(library.data,link,receipt:UUID().uuidString,name:"Vesper",includeMedia:false)
+                var outgoing = AuroraWorkspace.offer(library.data,link,receipt:UUID().uuidString,name:"Vesper",includeMedia:false)
+                if packet.snapshot.readerVersion==1,packet.snapshot.readerSkipped==false,let shelf=library.data.readerShelf,shelf.share {
+                    outgoing.readerVersion=1
+                    outgoing.readerProgress=shelf.portableProgress
+                }
                 let pending = desk.edits.filter { _, edit in desk.health || !["day","habit","medicine"].contains(edit.kind) }
                 try Task.checkCancellation()
                 try await service.post(outgoing,edits:Array(pending.values),workspace:link.workspace,key:key,owner:uid,token:token,revision:revision)

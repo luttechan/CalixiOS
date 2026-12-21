@@ -107,6 +107,42 @@ struct InterpreterDesk:View {
         .onChange(of:phase) { _,phase in if phase == .background {reset()} }
         .onDisappear {reset()}
     }
+    private var sharing:Binding<Bool> {
+        Binding(get:{library.data.readerShelf?.share==true},set:{enabled in
+            if !library.update({data in
+                var shelf=data.readerShelf ?? ReaderShelf()
+                shelf.share=enabled;data.readerShelf=shelf
+            }){issue="진도 설정을 저장하지 못했습니다."}
+        })
+    }
+    private var remote:[String] {
+        guard let shelf=library.data.readerShelf else{return []}
+        return shelf.points.keys.filter{shelf.books[$0]==nil}.sorted{(shelf.points[$0]?.last?.updatedAt ?? 0)>(shelf.points[$1]?.last?.updatedAt ?? 0)}
+    }
+    @ViewBuilder private var sharingControls:some View {
+        Section {
+            Toggle("PDF 읽기 위치 동기화",isOn:sharing).tint(.mint)
+            if sharing.wrappedValue && !remote.isEmpty {
+                NavigationLink {
+                    List(remote,id:\.self){id in
+                        Button {
+                            expected=id;openPicker=true
+                        }label:{
+                            VStack(alignment:.leading,spacing:6){
+                                Text("파일 연결  "+String(id.prefix(10))).font(.headline)
+                                if let point=library.data.readerShelf?.points[id]?.first {
+                                    Text("\(point.pageIndex+1)쪽   "+Date(timeIntervalSince1970:Double(point.updatedAt)/1000).formatted(date:.abbreviated,time:.shortened))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }.navigationTitle("기기에서 파일 연결")
+                } label:{LabeledContent("파일 연결",value:"\(remote.count)건")}
+            }
+        }footer:{
+            Text("Aurora에서도 읽기 위치 공유를 켜면 문서 식별자와 진도만 전송합니다.")
+        }
+    }
     private var shelf:some View {
         List {
             Section {
@@ -124,6 +160,7 @@ struct InterpreterDesk:View {
                     }.padding(.vertical,14)
                 }.buttonStyle(.plain)
             }
+            if paperID==nil {sharingControls}
             if !issue.isEmpty {
                 Section {
                     Text(issue).foregroundStyle(.orange)

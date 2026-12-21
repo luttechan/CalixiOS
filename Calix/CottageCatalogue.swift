@@ -159,6 +159,7 @@ struct FurnishedRoom:Codable {
 }
 struct Cottage:Codable {
     var who="clone"
+    var secondary:CottageProfile?
     var name=""
     var tickets=0
     var boxes=0

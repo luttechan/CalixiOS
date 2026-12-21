@@ -23,7 +23,8 @@ struct CalixMore: View {
         case "exam": ExamDesk(library: library)
         case "papers": PaperDesk(library: library)
         case "interpreter", "editor", "review", "pdfindex": InterpreterDesk(library:library)
-        case "orchard","garden": CottageDesk(library:library,garden:true)
+        case "assistant-choice":AssistantChoice(library:library)
+        case "orchard","garden","cocoa": CottageDesk(library:library,garden:true)
         case "cottage","loot","atelier","cottage-map","craft","forge","interior","souvenir": CottageDesk(library:library)
         case "cloud": MobileCloudView(library: library)
         case "study": CalixStudy(library: library)
@@ -505,6 +506,9 @@ private struct CalixSettings: View {
                 Toggle("시간표 잠금", isOn: lockSetting(\.lockTimetable))
                     .tint(theme.accent)
             }
+            Section("별빛 과수원") {
+                NavigationLink {AssistantChoice(library:library)}label:{Label("어시스턴트",systemImage:"person.2")}
+            }
             notificationSection
             schoolSection
             Section("데이터 관리") {
@@ -549,7 +553,7 @@ private struct CalixSettings: View {
         } message: { Text("이 기기에 동기화된 학교 일정과 출결이 지워집니다.") }
         .confirmationDialog("이 기기의 Calix 데이터를 초기화할까요?", isPresented: $confirmReset, titleVisibility: .visible) {
             Button("전체 초기화", role: .destructive) {
-                if library.update({ $0 = CalixData() }) { Task { await CanvasBrowser.clearSession() }; library.refreshReminders() }
+                if library.update({ $0 = CalixData() }) { AssistantPass.clear();Task { await CanvasBrowser.clearSession() }; library.refreshReminders() }
             }
         }
         .alert("Calix Vesper \(Self.version)", isPresented: $about) { Button("닫기", role: .cancel) {} }

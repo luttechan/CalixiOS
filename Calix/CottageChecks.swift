@@ -55,9 +55,32 @@ enum CottageChecks {
         live.save("room",row)
         live.receiveCottage(rows)
         guard live.connectedRoom?.name=="단풍",live.connectedRoom?.roll==local.roll else{throw Fail.queued}
+        guard AssistantPass.derive("incorrect-input")==nil else {throw Fail.restore}
+        var both=demo
+        both.name="클로네";both.affinity=34;both.room.lighting="night"
+        let shared=both.owned
+        both.select("gana")
+        guard both.name.isEmpty,both.room.lighting=="day",both.affinity==0,both.owned==shared else{throw Fail.restore}
+        both.name="초코";both.room.lighting="dusk";both.affinity=2
+        both.select("clone")
+        guard both.name=="클로네",both.room.lighting=="night",both.affinity==34 else{throw Fail.restore}
+        both.select("gana")
+        guard both.name=="초코",both.room.lighting=="dusk",both.affinity==2 else{throw Fail.restore}
+        let sample:DeskRow=["version":.whole(1),"turn":.text(demo.roll),"who":.text("clone"),
+                            "secondary":.map(["who":.text("gana"),"bond":.map(["points":.whole(23)])])]
+        var paired=StudyDeskData()
+        paired.companionID="gana"
+        paired.receiveCottage(["workshop":.map(sample),"assistant_homes":.map(["boxes":.whole(5)])])
+        guard paired.connectedRoom?.who=="gana",paired.connectedRoom?.affinity==23,paired.connectedRoom?.boxes==5 else{throw Fail.queued}
+        var gate=Cottage()
+        gate.level=30
+        let incomplete:DeskValue = .map(["key":.text("care"),"value":.whole(39),"target":.whole(40)])
+        gate.routeState=["legs":.list([.map(["goals":.list([incomplete]),"required":.whole(1),"ready":.flag(true)])])]
+        guard !gate.eligible(0) else{throw Fail.restore}
     }
     static func display(_ c:CottageCatalogue)->Cottage{
         var game=Cottage()
+        game.personalStats=["pets_left":.whole(2)]
         game.name="별사탕 다락방";game.level=14;game.growth=11250;game.points=42;game.boxes=23
         game.stats=["fruit":.whole(14),"days":.whole(17),"bond":.whole(3)]
         game.owned=Array(c.items.prefix(29).map(\.id))

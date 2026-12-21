@@ -154,6 +154,11 @@ struct ReaderShelf:Codable {
     var books:[String:ReaderBook] = [:]
     var points:[String:[ReadingPoint]] = [:]
     var share = false
+    var portableProgress:[String:[ReadingPoint]] {
+        let eligible=points.filter {key,value in key.utf8.count==64 && key.utf8.allSatisfy{(48...57).contains($0)||(97...102).contains($0)} && (1...2).contains(value.count) && value.allSatisfy(\.valid)}
+        let latest=eligible.sorted{($0.value.map(\.updatedAt).max() ?? 0)>($1.value.map(\.updatedAt).max() ?? 0)}.prefix(2048)
+        return Dictionary(uniqueKeysWithValues:latest.map{($0.key,$0.value)})
+    }
     mutating func receive(_ records:[String:[ReadingPoint]]) {
         for (id,rows) in records where id.count==64 && id.allSatisfy(\.isHexDigit) && rows.count<=2 {
             let next = ReadingPoint.merge((points[id] ?? [])+rows)

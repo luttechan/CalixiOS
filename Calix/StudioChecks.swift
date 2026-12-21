@@ -61,6 +61,11 @@ enum StudioChecks {
         }
         let p=ReadingPoint(pageIndex:12,offset:84,updatedAt:1,aurora:1,vesper:0)
         let q=ReadingPoint.advance(from:[],page:2,offset:30)
+        var shelf=ReaderShelf()
+        let fileID=String(repeating:"a",count:64)
+        shelf.points[fileID]=[p];shelf.points["/tmp/private.pdf"]=[q]
+        shelf.receive([fileID:[q]])
+        guard shelf.portableProgress.count==1,shelf.portableProgress[fileID]?.count==2,!shelf.share else{throw Failure.failed("privacy")}
         let conflict=ReadingPoint.merge([q,p])
         let resolved=ReadingPoint.advance(from:conflict,page:12,offset:84)
         guard conflict.count==2,ReadingPoint.merge(conflict+[resolved])==[resolved] else {throw Failure.failed("progress")}

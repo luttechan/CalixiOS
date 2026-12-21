@@ -40,7 +40,7 @@ struct OrchardPill:ButtonStyle {
         var body:some View {
             content.font(.subheadline.weight(.semibold)).foregroundStyle(Color.black.opacity(0.86))
                 .padding(.horizontal,12).frame(maxWidth:.infinity,minHeight:46)
-                .background(fill,in:.rect(cornerRadius:14)).opacity(!enabled ? 0.42:down ? 0.76:1)
+                .background(fill,in:.rect(cornerRadius:14)).opacity(!enabled ? 0.62:down ? 0.76:1)
                 .contentShape(Rectangle())
         }
     }
@@ -121,12 +121,13 @@ struct CottageHome:View {
             Button("한 번에 주기"){store.care("feed",count:state.points)}
             Button("취소",role:.cancel){}
         }
+        .onChange(of:store.library.desk.companionID){_,_ in store.refresh()}
         .onChange(of:store.library.desk.revision){_,_ in store.refresh()}
         .onChange(of:phase){_,phase in if phase == .active {store.refresh()}}
         .onChange(of:store.library.data.focusHistory.count){_,_ in store.refresh()}
         .sensoryFeedback(.selection,trigger:store.haptic)
         .task{
-            if !seen {store.refresh();seen=true}
+            store.refresh();seen=true
             #if DEBUG
             if let name=CalixScreenshot.page {
                 try? await Task.sleep(for:.milliseconds(400))
@@ -139,6 +140,11 @@ struct CottageHome:View {
     @ToolbarContentBuilder private var toolbarItems:some ToolbarContent {
         ToolbarItem(placement:.topBarTrailing) {
             Menu {
+                NavigationLink {AssistantChoice(library:store.library)} label:{Label("어시스턴트",systemImage:"person.2")}
+                if store.library.desk.connectedRoom != nil && store.library.desk.localRoom != nil {
+                    Button {store.localOnly.toggle();store.refresh()}label:{ Label(store.localOnly ? "Aurora 과수원으로 전환":"iPhone 과수원으로 전환",systemImage:"arrow.left.arrow.right") }
+                }
+                Divider()
                 ForEach(CottagePage.allCases){option in
                     Button {route(option)}label:{ Label(option.rawValue,systemImage:option.symbol)}
                 }
@@ -196,7 +202,7 @@ struct CottageHome:View {
     }
     private func stat(_ title:String,_ value:String,_ option:CottagePage)->some View {
         Button{route(option)} label:{
-            VStack(spacing:6){Text(title).font(.caption).foregroundStyle(.secondary);Text(value).font(.headline.monospacedDigit())}
+            VStack(spacing:6){Text(title).font(.footnote.weight(.medium)).foregroundStyle(.primary.opacity(0.78));Text(value).font(.headline.monospacedDigit())}
                 .frame(maxWidth:.infinity,minHeight:60).contentShape(Rectangle())
         }.buttonStyle(.plain)
     }

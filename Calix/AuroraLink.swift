@@ -146,6 +146,9 @@ struct AuroraSnapshot: Decodable {
     let avatar: String?
     let nickname: String?
     let schoolRevision: Int?
+    let readerVersion:Int?
+    let readerProgress:[String:[ReadingPoint]]?
+    let readerSkipped:Bool?
 }
 
 struct AuroraOffer: Encodable {
@@ -172,6 +175,8 @@ struct AuroraOffer: Encodable {
     var school: [School]? = nil
     var schoolRevision: Int? = nil
     var schoolDueBases: [String: String]? = nil
+    var readerVersion:Int? = nil
+    var readerProgress:[String:[ReadingPoint]]? = nil
 }
 
 enum AuroraCodec {
@@ -350,6 +355,9 @@ enum AuroraWorkspace {
     static func apply(_ snapshot: AuroraSnapshot, baseline: Entries, baselineNickname: String? = nil, extended: Bool = true,
                       baselineAvatar: String? = nil, baselineTerm: String? = nil, baselineSchool: [String: CalixEvent]? = nil, cloud: Bool = false,
                       data: inout CalixData, link: inout AuroraLinkState) {
+        if cloud,snapshot.readerVersion==1,snapshot.readerSkipped==false,let remote=snapshot.readerProgress,remote.count<=2048,data.readerShelf?.share==true {
+            data.readerShelf?.receive(remote)
+        }
         let before = collect(data, link)
         var conflicts = Set(snapshot.conflicts)
         mergeSchool(snapshot, baseline: baselineSchool, data: &data, link: &link, conflicts: &conflicts)

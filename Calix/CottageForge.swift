@@ -86,7 +86,7 @@ struct ChestDesk:View {
                 Text("달빛 상자  \(s.boxes)").font(.title2.bold()).monospacedDigit()
                 VStack(spacing:6){
                     ProgressView(value:Double(max(0,1800-s.due)),total:1800).tint(.orange)
-                    Text("다음 상자까지  \(max(0,s.due+59)/60)분").font(.caption).foregroundStyle(.secondary)
+                    Text("다음 상자까지  \(max(0,s.due+59)/60)분").font(.footnote).foregroundStyle(.primary.opacity(0.76))
                 }
                 HStack {
                     Button("1개 열기"){_=store.send(RoomChange("open"))}.buttonStyle(OrchardPill(fill:.orange)).disabled(s.boxes<1)
@@ -117,7 +117,7 @@ struct ChestDesk:View {
             }
             Divider()
             LabeledContent("이름 변경권 추가 추첨",value:"\(c.rename)%")
-            LabeledContent("별사탕 보장까지",value:"\(max(1,c.starCap-s.starWait))개")
+            if !s.groups(c)[3].isEmpty {LabeledContent("별사탕 보장까지",value:"\(max(1,c.starCap-s.starWait))개")}
             Text("현재 지역의 미보유 아이템 기준").font(.caption).foregroundStyle(.secondary)
         }.monospacedDigit().font(.subheadline).cottagePanel()
     }
