@@ -501,12 +501,20 @@ struct CalixDisk {
         if status == errSecSuccess, let bytes = result as? Data, bytes.count == 32 {
             return SymmetricKey(data: bytes)
         }
+        #if DEBUG && targetEnvironment(simulator)
+        if status != errSecItemNotFound {throw NSError(domain:"Calix.Test.Keychain.read",code:Int(status))}
+        #endif
         guard status == errSecItemNotFound, create else { throw CocoaError(.fileReadNoPermission) }
         let key = SymmetricKey(size: .bits256)
         request = query
         request[kSecValueData as String] = key.withUnsafeBytes { Data($0) }
         request[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        guard SecItemAdd(request as CFDictionary, nil) == errSecSuccess else { throw CocoaError(.fileWriteNoPermission) }
+        let added=SecItemAdd(request as CFDictionary,nil)
+        if added==errSecDuplicateItem{return try self.key(create:false)}
+        #if DEBUG && targetEnvironment(simulator)
+        if added != errSecSuccess{throw NSError(domain:"Calix.Test.Keychain.write",code:Int(added))}
+        #endif
+        guard added==errSecSuccess else { throw CocoaError(.fileWriteNoPermission) }
         return key
     }
 }
