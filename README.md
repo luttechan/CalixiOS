@@ -37,6 +37,6 @@ Aurora **설정 → 기기 연동 → QR 생성**에서 발급한 QR을 Vesper *
 
 ## 빌드와 점검
 
-Xcode에서 `Calix.xcodeproj`를 열고 `Calix` 스킴을 실행합니다. 실기기 설치에는 앱과 위젯의 서명 및 App Group 설정이 필요합니다. 선택 번역은 iOS 17.4 이상에서 지원합니다.
+Xcode 26 이상에서 `Calix.xcodeproj`를 열고 `Calix` 스킴을 실행합니다. 실기기 설치에는 앱과 위젯의 서명 및 App Group 설정이 필요합니다. 선택 번역은 iOS 17.4 이상에서 지원합니다.
 
 [시뮬레이터 검사](https://github.com/luttechan/CalixiOS/actions/workflows/calix-ios.yml)는 테스트 계정과 가상 자료로 화면과 저장 동작을 검증합니다. 운영 계정과 실기기에서의 동작은 별도로 확인합니다.

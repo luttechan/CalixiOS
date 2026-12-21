@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   simulator:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     defaults:
       run:
@@ -33,6 +33,9 @@ jobs:
         id: build
         run: |
           xcodebuild -version
+          sdk=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "iOS SDK $sdk"
+          test "${sdk%%.*}" -ge 26
           xcodebuild -quiet -project Calix.xcodeproj -scheme Calix -configuration Debug \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/Calix" \
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build
@@ -53,8 +56,9 @@ jobs:
             any(.[]; .NSPrivacyCollectedDataType == "NSPrivacyCollectedDataTypePhotosorVideos") and
             any(.[]; .NSPrivacyCollectedDataType == "NSPrivacyCollectedDataTypeHealth")'
           runtime=$(xcrun simctl list runtimes --json | jq -er '
-            [.runtimes[] | select(.isAvailable and (.identifier | contains(".iOS-")))]
+            [.runtimes[] | select(.isAvailable and (.identifier | contains(".iOS-")) and (.version | startswith("26.")))]
             | sort_by(.version | split(".") | map(tonumber)) | last | .identifier')
+          echo "Runtime $runtime"
           device=$(xcrun simctl create "Calix iPhone 13" com.apple.CoreSimulator.SimDeviceType.iPhone-13 "$runtime")
           echo "iPhone 13: $device"
           xcrun simctl boot "$device"
