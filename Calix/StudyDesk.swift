@@ -339,7 +339,8 @@ private struct DailyReadings: View {
     @State private var first = ""
     @State private var second = ""
     @State private var unit = "mg/dL"
-    @State private var pulse="",context=""
+    @State private var pulse=""
+    @State private var context=""
     @State private var instant = Date()
     @State private var note = ""
     private var field:String {kind=="dose" ? "doses":"readings"}

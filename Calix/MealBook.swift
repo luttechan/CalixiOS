@@ -247,7 +247,8 @@ private struct MealEditor:View {
 }
 struct BasalPanel:View {
     @Environment(\.dismiss) private var dismiss
-    @State private var type = -1, band = -1
+    @State private var type = -1
+    @State private var band = -1
     @State private var weight=""
     var body:some View {
         NavigationStack{
