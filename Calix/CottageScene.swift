@@ -192,7 +192,7 @@ struct CottageFriend:View {
                     .frame(width:size,height:size*1.26,alignment:.bottom)
             }
         }
-        .task(id:beat.id.uuidString+String(reduced)+String(phase==.active)){await animate()}
+        .task(id:beat.id.uuidString+String(reduced)+String(phase == .active)){await animate()}
         .accessibilityLabel(who=="gana" ? "가나":"클로네")
     }
 }
