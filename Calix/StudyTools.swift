@@ -9,7 +9,6 @@ private struct DailyTotal: Identifiable {
     var id:Date { day }
 }
 struct StudyTrends:View {
-    @Environment(\.locale) private var locale
     let library:CalixLibrary
     @State private var span = 7
     @State private var offset = 0
@@ -33,7 +32,7 @@ struct StudyTrends:View {
                 HStack {
                     Button { offset += 1; selected = nil } label:{Image(systemName:"chevron.left")}.accessibilityLabel("이전 기간")
                     Spacer()
-                    Text((list.first?.day ?? .now).formatted(.dateTime.month().day().locale(locale)) + " – " + (list.last?.day ?? .now).formatted(.dateTime.month().day().locale(locale))).font(.subheadline)
+                    Text(String(deskDate(list.first?.day ?? .now).suffix(5)) + " – " + String(deskDate(list.last?.day ?? .now).suffix(5))).font(.subheadline.monospacedDigit())
                     Spacer()
                     Button {offset -= 1; selected = nil} label:{Image(systemName:"chevron.right")}.disabled(offset==0).accessibilityLabel("다음 기간")
                 }.buttonStyle(.borderless)
@@ -50,7 +49,7 @@ struct StudyTrends:View {
                     }
                 }.chartXSelection(value:$selected).frame(height:186).padding(.vertical,8)
                 if let selected, let item = list.first(where:{StudyZone.calendar.isDate($0.day,inSameDayAs:selected)}) {
-                    LabeledContent(item.day.formatted(.dateTime.year().month().day().locale(locale)),value:deskTime(item.seconds))
+                    LabeledContent(deskDate(item.day),value:deskTime(item.seconds))
                 }
                 LabeledContent("하루 평균",value:deskTime(total/span))
                 LabeledContent("10분 이상 공부한 날",value:"\(list.filter{$0.seconds>=600}.count)일")
@@ -64,9 +63,9 @@ struct StudyTrends:View {
             }
             Section("날짜별 합계") {
                 ForEach(Array(list.reversed()).filter{$0.seconds>0}) { d in
-                    LabeledContent(d.day.formatted(.dateTime.year().month().day().locale(locale)),value:deskTime(d.seconds))
+                    LabeledContent(deskDate(d.day),value:deskTime(d.seconds))
                 }
             }
-        }.studySurface().environment(\.timeZone,StudyZone.calendar.timeZone).navigationTitle("학습 통계")
+        }.studySurface().environment(\.calendar,StudyZone.calendar).environment(\.timeZone,StudyZone.calendar.timeZone).navigationTitle("학습 통계")
     }
 }

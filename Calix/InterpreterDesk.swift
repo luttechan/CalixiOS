@@ -123,8 +123,8 @@ struct InterpreterDesk:View {
         Section {
             Toggle("PDF 읽기 위치 동기화",isOn:sharing).tint(.mint)
             if sharing.wrappedValue && !remote.isEmpty {
-                NavigationLink {
-                    List(remote,id:\.self){id in
+                DisclosureGroup {
+                    ForEach(remote,id:\.self){id in
                         Button {
                             expected=id;openPicker=true
                         }label:{
@@ -136,7 +136,7 @@ struct InterpreterDesk:View {
                                 }
                             }
                         }
-                    }.navigationTitle("기기에서 파일 연결")
+                    }
                 } label:{LabeledContent("파일 연결",value:"\(remote.count)건")}
             }
         }footer:{

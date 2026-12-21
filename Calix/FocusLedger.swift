@@ -38,7 +38,8 @@ extension CalixFocus {
             let end=min(date,endsAt ?? date)
             if end>current {
                 if spans==nil{spans=[]}
-                spans?.append(FocusSpan(start:current,end:end,rest:status == .rest))
+                let span=FocusSpan(start:current,end:end,rest:status == .rest)
+                spans?.append(span)
             }
         }
         changed=date;mode=next
