@@ -67,6 +67,7 @@ enum CalixScreenshot {
         let report: String
         do {
             try StudioChecks.test()
+            try CottageChecks.test()
             let snapshot = try CanvasSnapshot.decode(fixture)
             var data = CalixData()
             data.preferences.mainTerm = "검증 학기"

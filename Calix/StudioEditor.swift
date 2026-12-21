@@ -262,7 +262,7 @@ struct StudioEditor:View {
                     Button {
                         if printing || showingOptions {prepare()} else {showingOptions=true}
                     } label:{Text(printing || showingOptions ? "미리보기":"내보내기").frame(maxWidth:.infinity)}
-                    .buttonStyle(.borderedProminent).controlSize(.large)
+                    .buttonStyle(.borderedProminent).tint(Color(red:0.23,green:0.30,blue:0.76)).foregroundStyle(.white).controlSize(.large)
                     .disabled((printing || showingOptions) && (outputPages==nil || (split && (outputPages?.count ?? 0)>200)))
                 }.padding(.horizontal).padding(.vertical,10)
             }
@@ -293,7 +293,7 @@ struct StudioEditor:View {
             VStack(spacing:18){
                 Text("각 변에서 \(Int(trim))% 자르기").font(.headline)
                 Slider(value:$trim,in:0...35,step:1)
-                Button("적용",action:applyCrop).buttonStyle(.borderedProminent)
+                Button("적용",action:applyCrop).buttonStyle(.borderedProminent).tint(Color(red:0.23,green:0.30,blue:0.76)).foregroundStyle(.white)
             }.padding(24).presentationDetents([.height(210)])
         }
         .fileImporter(isPresented:$importing,allowedContentTypes:[.pdf]) { r in
@@ -321,7 +321,7 @@ struct StudioEditor:View {
                             controller.printingItem=out.bytes
                             controller.present(animated:true)
                         } else {exporting=true}
-                    }.buttonStyle(.borderedProminent).controlSize(.large)
+                    }.buttonStyle(.borderedProminent).tint(Color(red:0.23,green:0.30,blue:0.76)).foregroundStyle(.white).controlSize(.large)
                 }.padding(.bottom,12)
                 .navigationTitle("결과 미리보기").navigationBarTitleDisplayMode(.inline)
                 .toolbar { Button("돌아가기"){preview=nil} }

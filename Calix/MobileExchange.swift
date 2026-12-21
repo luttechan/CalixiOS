@@ -63,6 +63,8 @@ struct StudyDeskData: Codable {
     var syncedAt: Date?
     var exams: [DeskRow] = []
     var papers: [DeskRow] = []
+    var connectedRoom:Cottage?
+    var localRoom:Cottage?
     var examStart: Date?
     var examDuration = 0
     var examTitle = ""
@@ -91,6 +93,7 @@ struct StudyDeskData: Codable {
             else if edits[key] != nil { edits[key]?.base = incoming.versions[key] }
         }
         sent.removeAll()
+        receiveCottage(incoming.extra)
         records = incoming.extra
         health = incoming.health
         versions = incoming.versions

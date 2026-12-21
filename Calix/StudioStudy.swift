@@ -193,7 +193,7 @@ struct StudioStudy:View {
                     Text("한국어").tag("ko-KR");Text("日本語").tag("ja-JP");Text("English").tag("en-US")
                 }
             } else if !session.selecting.isEmpty {Toggle("선택한 구절만",isOn:$selectedOnly)}
-            if !selectedOnly {TextField("범위  예시 1, 3-6",text:$range)}
+            if !selectedOnly {LabeledContent("쪽 범위") {TextField("전체",text:$range).multilineTextAlignment(.trailing).autocorrectionDisabled()}}
             if worker==nil {
                 Button(mode == .ocr ? "문자 인식" : mode == .review ? "핵심 문장 찾기":"본문 추출",action:extract)
             } else {
@@ -272,6 +272,9 @@ struct StudioStudy:View {
         .onAppear {
             current=session.book.page
             range=String(current+1)
+            #if DEBUG
+            if mode == .review && CalixScreenshot.page == "review" { range="1-3";extract() }
+            #endif
             let chosen=session.selecting
             if mode == .cards {term=String(chosen.prefix(100));sample=chosen}
             else if mode == .ocr {

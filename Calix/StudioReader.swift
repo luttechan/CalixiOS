@@ -204,7 +204,7 @@ private struct ReaderPageSurface:UIViewRepresentable {
     }
     func updateUIView(_ uiView:PDFView,context:Context) {}
     func makeCoordinator()->Coordinator {Coordinator(session)}
-    final class Coordinator:NSObject,PDFViewDelegate {
+    @MainActor final class Coordinator:NSObject,PDFViewDelegate {
         weak var session:ReaderSession?
         private var scroll:NSKeyValueObservation?
         init(_ session:ReaderSession){self.session=session}
@@ -333,7 +333,7 @@ struct StudioReader:View {
         .sheet(isPresented:$translate){ReaderTranslation(text:phrase)}
         .sheet(item:$session.openPanel) { choice in
             NavigationStack {
-                panel(choice).navigationTitle(choice.rawValue).navigationBarTitleDisplayMode(.inline)
+                panel(choice).tint(.indigo).navigationTitle(choice.rawValue).navigationBarTitleDisplayMode(.inline)
                     .toolbar{ToolbarItem(placement:.cancellationAction){ if choice != .tools && choice != .print { Button("닫기"){session.openPanel=nil} } }}
             }.presentationDragIndicator(.visible)
         }

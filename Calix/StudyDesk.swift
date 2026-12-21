@@ -140,7 +140,7 @@ struct StudyDesk: View {
                             let row = edit.value ?? [:]
                             if edit.value == nil {Text("삭제 요청")} else if edit.kind=="care" {Text(["feed":"먹이 주기","water":"물 주기","pet":"쓰다듬기"][row.field("action")] ?? "돌보기")}
                             Text([row.field("title"),row.field("text"),row.field("oneLine"),row.field("note")].filter{!$0.isEmpty}.joined(separator:"\n"))
-                            if edit.kind != "care" && desk.edits[key] == nil { Button("iPhone 변경 재적용") { library.revise { data in
+                            if !["care","room"].contains(edit.kind) && desk.edits[key] == nil { Button("iPhone 변경 재적용") { library.revise { data in
                                 var change = edit; change.base = data.versions[key]; data.edits[key]=change; data.conflicts[key]=nil
                             } }
                             }

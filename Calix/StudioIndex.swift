@@ -284,7 +284,7 @@ struct StudioPen:View {
                 Button("필기 적용"){
                     for mark in strokes { session.apply(mark) }
                     dismiss()
-                }.buttonStyle(.borderedProminent).disabled(strokes.isEmpty)
+                }.buttonStyle(.borderedProminent).tint(Color(red:0.23,green:0.30,blue:0.76)).foregroundStyle(.white).disabled(strokes.isEmpty)
             }
         }.padding().task {
             if let p=session.page?.copy() as? PDFPage {draft=p;refresh(p)}
