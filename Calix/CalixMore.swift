@@ -35,6 +35,7 @@ struct CalixMore: View {
         case "orchard","garden","cocoa","closet","medals","vista": CottageDesk(library:library,garden:true)
         case "cottage","loot","atelier","cottage-map","craft","forge","interior","souvenir": CottageDesk(library:library)
         case "photo": PhotoTransferDesk(library:library){_ in}
+        case "privacy": TransferPrivacy()
         case "cloud": MobileCloudView(library: library)
         case "conflict": MobileConflicts(library:library)
         case "anki": RecallDeck(library:library)
@@ -212,7 +213,7 @@ private enum DeskLink: String, CaseIterable, Identifiable, Hashable {
         case .secret: ("비밀 일기", "lock.doc", "Private diary 秘密の日記 잠금 비밀일기")
         case .cloud: ("CalixCloud", "icloud", "CalixCloud 동기화 사진 전송 받기 기기 연동 계정 클라우드 캘릭스클라우드 사진 보내기 휴대폰")
         case .aurora: ("Aurora 연동", "laptopcomputer.and.iphone", "Connect to Aurora Auroraと連携 컴퓨터 PC 와이파이 직접 QR 기기 연결")
-        case .settings: ("설정", "gearshape", "Settings 設定 어시스턴트 잠금 설정 시계 테마 위젯 알림 보안 프로필 가나 클로네")
+        case .settings: ("설정", "gearshape", "Settings 設定 어시스턴트 잠금 설정 시계 테마 위젯 알림 보안 프로필 가나 클로네 개인정보처리방침 개인정보 보호 Privacy プライバシー")
         }
     }
 
@@ -622,6 +623,9 @@ private struct CalixSettings: View {
                 Button("기기 데이터 초기화", role: .destructive) { confirmReset = true }
             }
             Section("앱 정보") {
+                NavigationLink { TransferPrivacy() } label: {
+                    Label("데이터와 개인정보", systemImage: "hand.raised")
+                }
                 Button("Calix Vesper \(Self.version)") { about = true }
                 if let url = URL(string: "https://luttechan.github.io/calix/vesper/") { Link("Calix Vesper", destination: url) }
             }
@@ -664,6 +668,8 @@ private struct CalixSettings: View {
                     tracks.forEach{$0.removeCopy()}
                     MobileVault.clear();AssistantPass.clear();CalixDisk().erasePrints();ReaderBytes.eraseCopies();Task { await CanvasBrowser.clearSession() }; library.refreshReminders() }
             }
+        } message: {
+            Text("이 iPhone의 기록과 첨부 파일을 삭제합니다. 전송하거나 백업하지 않은 자료는 복구할 수 없습니다.")
         }
         .alert("Calix Vesper \(Self.version)", isPresented: $about) { Button("닫기", role: .cancel) {} }
         message: { Text("Lutein Studio") }

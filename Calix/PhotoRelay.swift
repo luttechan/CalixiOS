@@ -3,6 +3,7 @@ import CryptoKit
 import ImageIO
 
 enum PhotoIssue:String,Error {
+    var message: String { NSLocalizedString(rawValue, comment: "Calendar photo transfer") }
     case date="사진을 등록한 날짜를 확인하세요."
     case image="사진을 확인하지 못했습니다. 전송을 보류했습니다."
     case full="사진 보관함에 빈자리가 없습니다."
@@ -183,7 +184,7 @@ struct PhotoRelay {
             var queued=0,existing=0
             for (offset,id) in ids.enumerated() {
                 try verify(library)
-                progress("사진 보내는 중  \(offset+1) / \(ids.count)")
+                progress(String(localized: "사진 보내는 중  \(offset+1) / \(ids.count)"))
                 do {
                     let local=line
                     let packet=try await Task.detached(priority:.userInitiated){
@@ -203,20 +204,20 @@ struct PhotoRelay {
                 }catch{
                     try verify(library)
                     if queued+existing==0{throw error}
-                    let reason=(error as? PhotoIssue)?.rawValue ?? (error as? ExchangeIssue)?.rawValue ?? "연결을 확인하세요."
+                    let reason=(error as? PhotoIssue)?.message ?? (error as? ExchangeIssue)?.message ?? String(localized: "연결을 확인하세요.")
                     throw PhotoInterruption(count:queued+existing,total:ids.count,reason:reason)
                 }
             }
-            return existing==0 ? "Aurora에서 수신 대기 중인 사진 \(queued)장" : "전송 \(queued)장, 이미 대기 중인 사진 \(existing)장"
+            return existing==0 ? String(localized: "Aurora에서 수신 대기 중인 사진 \(queued)장") : String(localized: "전송 \(queued)장, 이미 대기 중인 사진 \(existing)장")
         case .receive:
             let items:[PhotoHead]=try await call("list",[:])
             guard items.count<=48 else{throw PhotoIssue.large}
             let queue=items.filter{$0.sender==PhotoChannel.there}
-            if queue.isEmpty{return "받을 사진이 없습니다."}
+            if queue.isEmpty{return String(localized: "받을 사진이 없습니다.")}
             var added=0,already=0,full=0,invalid=0
             for (n,head) in queue.enumerated(){
                 try verify(library)
-                progress("사진 받는 중  \(n+1) / \(queue.count)")
+                progress(String(localized: "사진 받는 중  \(n+1) / \(queue.count)"))
                 let envelope:PhotoBox?=try await call("get",["p_id":head.id,"p_sender":head.sender])
                 guard let envelope else{continue}
                 let local=line
@@ -244,10 +245,10 @@ struct PhotoRelay {
                 catch{throw PhotoIssue.save}
                 guard try await ack(head.id,item.digest,library) else{throw ExchangeIssue.network}
             }
-            var status=["\(added)장 저장"]
-            if already>0 { status.append("기존 사진 \(already)장") }
-            if full>0 {status.append("하루 6장 한도 초과로 \(full)장 보류")}
-            if invalid>0 {status.append("날짜 또는 파일 오류로 \(invalid)장 보류")}
+            var status=[String(localized: "저장 \(added)장")]
+            if already>0 { status.append(String(localized: "기존 사진 \(already)장")) }
+            if full>0 {status.append(String(localized: "하루 6장 한도 초과로 \(full)장 보류"))}
+            if invalid>0 {status.append(String(localized: "날짜 또는 파일 오류로 \(invalid)장 보류"))}
             return status.joined(separator:"\n")
         }
     }

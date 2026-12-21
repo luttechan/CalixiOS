@@ -42,6 +42,16 @@ jobs:
         timeout-minutes: 40
         run: |
           app="$RUNNER_TEMP/Calix/Build/Products/Debug-iphonesimulator/Calix.app"
+          plutil -lint Calix/Info.plist PrivacyInfo.xcprivacy Widget/PrivacyInfo.xcprivacy Calix/en.lproj/Localizable.strings Calix/ja.lproj/Localizable.strings
+          for bundle in "$app" "$app/PlugIns/CalixToday.appex"; do
+            test -s "$bundle/PrivacyInfo.xcprivacy"
+            plutil -lint "$bundle/PrivacyInfo.xcprivacy"
+          done
+          test "$(plutil -extract NSPrivacyTracking raw "$app/PrivacyInfo.xcprivacy")" = false
+          plutil -extract NSPrivacyCollectedDataTypes json -o - "$app/PrivacyInfo.xcprivacy" | jq -e '
+            all(.[]; .NSPrivacyCollectedDataTypeTracking == false) and
+            any(.[]; .NSPrivacyCollectedDataType == "NSPrivacyCollectedDataTypePhotosorVideos") and
+            any(.[]; .NSPrivacyCollectedDataType == "NSPrivacyCollectedDataTypeHealth")'
           runtime=$(xcrun simctl list runtimes --json | jq -er '
             [.runtimes[] | select(.isAvailable and (.identifier | contains(".iOS-")))]
             | sort_by(.version | split(".") | map(tonumber)) | last | .identifier')
@@ -92,7 +102,7 @@ jobs:
           grep -Fx 'PASS' "$data/Documents/calix-wire.txt"
           xcrun simctl status_bar "$device" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState unplugged --batteryLevel 100 || true
           index=0
-          for page in cloud photo conflict aurora-link syncing more find pins menus-en menus-ja settings intro home clock fruitwatch calendar deadlines deadlines-light deadlines-large courses timetable plans grades attendance checklist desk study studying rest radio trends month card petcard diet remedy journal secret exam paper-setup sitting omr papers lab-map lab-note scholar anki shelf interpreter pdfindex editor ocr export scan review epub garden cocoa assistant-choice closet medals vista cottage atelier interior loot cottage-map craft forge souvenir; do
+          for page in cloud photo privacy conflict aurora-link syncing more find pins menus-en menus-ja settings intro home clock fruitwatch calendar deadlines deadlines-light deadlines-large courses timetable plans grades attendance checklist desk study studying rest radio trends month card petcard diet remedy journal secret exam paper-setup sitting omr papers lab-map lab-note scholar anki shelf interpreter pdfindex editor ocr export scan review epub garden cocoa assistant-choice closet medals vista cottage atelier interior loot cottage-map craft forge souvenir; do
             index=$((index + 1))
             xcrun simctl terminate "$device" "$bundle_id" || true
             xcrun simctl launch "$device" "$bundle_id" -calix-screenshot "$page"
@@ -110,11 +120,11 @@ jobs:
             sips -g pixelWidth -g pixelHeight "$png" | grep -F 'pixelWidth: 1170'
             sips -g pixelWidth -g pixelHeight "$png" | grep -F 'pixelHeight: 2532'
           done
-          test "$(find "$RUNNER_TEMP/calix-artifacts" -name '*.png' | wc -l | tr -d ' ')" = 70
+          test "$(find "$RUNNER_TEMP/calix-artifacts" -name '*.png' | wc -l | tr -d ' ')" = 71
 
       - name: Verify unsigned device build
         run: xcodebuild -quiet -project Calix.xcodeproj -scheme Calix -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/Shipping" CODE_SIGNING_ALLOWED=NO build
-      - name: Upload 70 iPhone 13 screenshots
+      - name: Upload 71 iPhone 13 screenshots
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Calix-Vesper-iPhone-13

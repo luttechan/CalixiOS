@@ -480,7 +480,7 @@ enum CalixScreenshot {
         case "deadlines", "deadlines-light", "deadlines-large": 1
         case "calendar": 2
         case "courses": 3
-        case "more", "pins","find","menus-en","menus-ja", "aurora-link", "timetable", "checklist", "grades", "study", "settings", "syncing", "attendance", "journal", "secret", "desk", "trends", "exam", "papers", "epub", "interpreter", "editor", "review", "pdfindex", "orchard", "cloud", "cottage", "garden", "atelier", "interior", "loot", "cottage-map", "craft", "forge", "souvenir", "assistant-choice", "cocoa", "paper-setup", "sitting", "omr", "lab-map", "lab-note", "plans", "scholar", "diet", "remedy", "month", "card", "petcard", "clock", "studying", "rest", "radio", "anki", "conflict", "closet", "medals", "vista", "photo", "scan", "shelf", "ocr", "export": 4
+        case "more", "pins","find","menus-en","menus-ja", "aurora-link", "timetable", "checklist", "grades", "study", "settings", "syncing", "attendance", "journal", "secret", "desk", "trends", "exam", "papers", "epub", "interpreter", "editor", "review", "pdfindex", "orchard", "privacy", "cloud", "cottage", "garden", "atelier", "interior", "loot", "cottage-map", "craft", "forge", "souvenir", "assistant-choice", "cocoa", "paper-setup", "sitting", "omr", "lab-map", "lab-note", "plans", "scholar", "diet", "remedy", "month", "card", "petcard", "clock", "studying", "rest", "radio", "anki", "conflict", "closet", "medals", "vista", "photo", "scan", "shelf", "ocr", "export": 4
         default: 0
         }
     }
@@ -536,13 +536,30 @@ enum CalixScreenshot {
             CalixGrade(title: "아카데믹 영어", term: term, credits: 3, mark: "A", category: "교양"),
             CalixGrade(title: "세계문화의 이해", term: term, credits: 2, mark: "B+", category: "전공"),
         ]
+        if page == "attendance" {
+            result.attendance = [
+                CalixAttendance(id: "demo1", course: "아카데믹 영어", title: "1주차 강의", status: "attendance", date: due(-14)),
+                CalixAttendance(id: "demo2", course: "아카데믹 영어", title: "2주차 강의", status: "late", date: due(-7)),
+                CalixAttendance(id: "demo3", course: "아카데믹 영어", title: "3주차 강의", status: "attendance", date: due(-1)),
+                CalixAttendance(id: "demo4", course: "세계문화의 이해", title: "발표와 토론", status: "excused", date: due(-3))
+            ]
+        }
+        if page == "journal" {
+            result.journals = [
+                CalixJournal(date: now, title: "발표가 끝났다", body: "연습할 때보다 2분 빨리 끝났다. 다음에는 질문을 한두 개 더 받아도 되겠다."),
+                CalixJournal(date: due(-2) ?? now, title: "도서관 창가 자리", body: "해가 짧아졌다. 책을 반쯤 읽었을 때 벌써 바깥이 어두웠다."),
+                CalixJournal(date: due(-4) ?? now, title: "첫 모의고사", body: "듣기 마지막 문제는 다시 풀어 보기.")
+            ]
+        }
         result.focusHistory = [
             CalixFocusRecord(id: UUID(), started: now, seconds: 1500),
             CalixFocusRecord(id: UUID(), started: now.addingTimeInterval(-86400), seconds: 2400),
         ]
-        if ["month","petcard","card"].contains(page ?? "") {
+        if ["month","petcard","card","study","studying","rest","trends"].contains(page ?? "") {
             for day in 2...28 where day%5 != 1 {
-                if let date=due(-day){result.focusHistory.append(CalixFocusRecord(id:UUID(),started:date,seconds:day*213%8400+454))}
+                if let previous=due(-day),let date=Calendar.current.date(bySettingHour:10,minute:0,second:0,of:previous) {
+                    result.focusHistory.append(CalixFocusRecord(id:UUID(),started:date,seconds:day*213%8400+454))
+                }
             }
         }
         var desk = StudyDeskData()

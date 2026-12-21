@@ -128,6 +128,7 @@ fileprivate struct MobileLogin: Decodable {
     let access_token: String
 }
 enum ExchangeIssue: String, Error {
+    var message: String { NSLocalizedString(rawValue, comment: "Cloud exchange") }
     case device = "키체인에 연결 정보를 저장하거나 읽지 못했습니다."
     case expired = "로그인이 만료되었습니다. 다시 로그인하세요."
     case login = "이메일과 비밀번호를 확인하세요."
@@ -240,7 +241,7 @@ struct MobileCloudView: View {
             VStack(alignment:.leading,spacing:5){
                 Text("Calix Account").font(.headline)
                 if let date=last.syncedAt{
-                    Text("최근 수신  "+date.formatted(date:.abbreviated,time:.shortened)).font(.caption)
+                    Text("최근 수신  \(date.formatted(date:.abbreviated,time:.shortened))").font(.caption)
                         .foregroundStyle(.secondary)
                 }else{Text("Aurora와 연결").font(.caption).foregroundStyle(.secondary)}
                 if accessCount>0 {Text("전송 대기 \(accessCount)건").font(.caption.monospacedDigit()).foregroundStyle(.mint)}
@@ -248,6 +249,7 @@ struct MobileCloudView: View {
             Spacer(minLength:0)
         }.padding(.vertical,6)
     }
+    @State private var showingPrivacy=false
     @State private var choosingPhoto=false
     @State private var photoWork:PhotoWork?
     @State private var progressText="동기화 중"
@@ -292,7 +294,7 @@ struct MobileCloudView: View {
         }.disabled(job != nil)
     }
     private func forget(){
-        guard MobileVault.clear() else{issue=ExchangeIssue.device.rawValue;return}
+        guard MobileVault.clear() else{issue=ExchangeIssue.device.message;return}
         keep=false;saved=false;email="";password="";code="";issue="";result=""
     }
     var body:some View {
@@ -311,7 +313,7 @@ struct MobileCloudView: View {
                 if !result.isEmpty {Text(result)}
                 if !last.conflicts.isEmpty {
                     NavigationLink {MobileConflicts(library:library)} label:{
-                        LabeledContent("검토할 변경 사항",value:"\(last.conflicts.count)건")
+                        LabeledContent("검토할 변경 사항",value:String(localized: "\(last.conflicts.count)건"))
                     }
                 }
             }footer:{
@@ -320,6 +322,24 @@ struct MobileCloudView: View {
             photoSection
         }
         .studySurface().navigationTitle("CalixCloud")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showingPrivacy = true } label: {
+                    Label("데이터와 개인정보", systemImage: "hand.raised")
+                }.disabled(job != nil)
+            }
+        }
+        .sheet(isPresented: $showingPrivacy) {
+            NavigationStack {
+                TransferPrivacy()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("닫기") { showingPrivacy = false }
+                        }
+                    }
+            }
+            .tint(.mint)
+        }
         .sheet(isPresented:$choosingPhoto,onDismiss:{
             if let work=photoWork{photoWork=nil;sync(work)}
         }){NavigationStack{PhotoTransferDesk(library:library){photoWork=$0}}.tint(.mint)}
@@ -338,7 +358,7 @@ struct MobileCloudView: View {
                     scan=false
                     if let raw,raw.hasPrefix("calix-mobile:"),(try? MobileExchange.key(String(raw.dropFirst(13)))) != nil{
                         code=String(raw.dropFirst(13));issue=""
-                    }else if raw != nil { issue=ExchangeIssue.key.rawValue }
+                    }else if raw != nil { issue=ExchangeIssue.key.message }
                 }.toolbar { Button("닫기"){ scan=false } }
             }
         }
@@ -349,13 +369,13 @@ struct MobileCloudView: View {
     private func sync(_ work:PhotoWork?=nil) {
         guard job == nil, !library.locked, !library.unavailable else { return }
         issue = ""; result = ""
-        progressText = work==nil ? "동기화 중":"사진 전송 중"
+        progressText = work==nil ? String(localized: "동기화 중"):String(localized: "사진 전송 중")
         job = Task { @MainActor in
             defer { job = nil; password = ""; code = "" }
             let service = MobileExchange()
             defer { service.session.invalidateAndCancel() }
             do {
-                guard await library.authenticate(work==nil ? "학점과 개인 기록 동기화":"캘린더 사진 전송") else { return }
+                guard await library.authenticate(work==nil ? String(localized: "학점과 개인 기록 동기화"):String(localized: "캘린더 사진 전송")) else { return }
                 let oldOwner=last.owner,oldRevision=last.revision
                 let value:MobileAccess?
                 if bound{value=try MobileVault.read()}else{value=nil}
@@ -435,15 +455,15 @@ struct MobileCloudView: View {
                         data.studyDesk?.sent=pending
                     }) else{throw AuroraLinkError.save}
                 }
-                result = "전송 완료. Aurora에서 Vesper 동기화를 실행하세요."
-                if link.conflicts > 0 { result += " 충돌 \(link.conflicts)건" }
+                result = String(localized: "전송 완료. Aurora에서 Vesper 동기화를 실행하세요.")
+                if link.conflicts > 0 { result += " " + String(localized: "충돌 \(link.conflicts)건") }
             } catch let pause as PhotoInterruption {
-                issue="전송 확인 \(pause.count) / \(pause.total)장\n"+pause.reason
-            } catch let error as PhotoIssue { issue=error.rawValue }
-            catch let error as ExchangeIssue { issue = error.rawValue }
-            catch is CancellationError { issue = "동기화 취소" }
-            catch AuroraLinkError.save { issue = "기기에 저장하지 못했습니다." }
-            catch { issue = work==nil ? "동기화를 완료하지 못했습니다. 연결과 앱 버전을 확인하세요.":"사진 전송이 중단됐습니다. 연결 후 다시 시도하세요." }
+                issue=String(localized: "전송 확인 \(pause.count) / \(pause.total)장")+"\n"+pause.reason
+            } catch let error as PhotoIssue { issue=error.message }
+            catch let error as ExchangeIssue { issue = error.message }
+            catch is CancellationError { issue = String(localized: "동기화 취소") }
+            catch AuroraLinkError.save { issue = String(localized: "기기에 저장하지 못했습니다.") }
+            catch { issue = work==nil ? String(localized: "동기화를 완료하지 못했습니다. 연결과 앱 버전을 확인하세요."):String(localized: "사진 전송이 중단됐습니다. 연결 후 다시 시도하세요.") }
         }
     }
 }
