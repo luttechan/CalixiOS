@@ -189,7 +189,7 @@ extension StudyDeskData {
         if seconds>0 {
             guard let paper=DeskValue.encoded(run.paper.compact),let mark=DeskValue.encoded(ExamMark()) else{return nil}
             if !history.contains(where:{$0.id==run.id}){
-                history.append(CalixFocusRecord(id:run.id,started:run.started,seconds:seconds))
+                history.append(CalixFocusRecord(id:run.id,started:run.started,seconds:seconds,activity:String(("모의고사 / "+run.paper.title).prefix(160)),review:false))
             }
             save("exam",["id":.text(key),"paper":paper,"assessment":mark,"spent":.whole(seconds*1000),
                          "stamp":.whole(Int(run.started.timeIntervalSince1970*1000)),"label":.text("")])

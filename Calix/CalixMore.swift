@@ -35,7 +35,8 @@ struct CalixMore: View {
         case "orchard","garden","cocoa": CottageDesk(library:library,garden:true)
         case "cottage","loot","atelier","cottage-map","craft","forge","interior","souvenir": CottageDesk(library:library)
         case "cloud": MobileCloudView(library: library)
-        case "study": CalixStudy(library: library)
+        case "study","studying","rest": CalixStudy(library: library)
+        case "radio": SoundDesk(library:library)
         case "settings": CalixSettings(library: library)
         case "syncing": CampusSyncPreview()
         default: workspace
@@ -84,6 +85,7 @@ struct CalixMore: View {
                 destination("소꿉집", "house") { CottageDesk(library:library) }
             }
             group("기록") {
+                destination("집중 음악", "waveform") { SoundDesk(library:library) }
                 destination("집중 타이머", "timer") { CalixStudy(library: library) }
                 Divider().padding(.leading, 55)
                 destination("일기장", "book.closed") { CalixDiary(library: library, secret: false) }
@@ -341,110 +343,6 @@ private struct JournalTextArea: UIViewRepresentable {
     }
 }
 
-struct CalixStudy: View {
-    let library: CalixLibrary
-    @Environment(\.locale) private var locale
-    @Environment(\.vesperTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .largeTitle) private var timerSize: CGFloat = 49
-    @State private var minutes = 25
-
-    var body: some View {
-        let focus = library.data.focus
-        let week = Calendar.current.dateInterval(of: .weekOfYear, for: .now)
-        let sessions = library.data.focusHistory.filter { week?.contains($0.started) == true }.sorted { $0.started > $1.started }
-        VesperPage {
-            if let focus {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    let elapsed = max(0, Int(context.date.timeIntervalSince(focus.started)))
-                    let remaining = focus.seconds.map { max(0, $0 - elapsed) } ?? elapsed
-                    let progress = focus.seconds.map { 1 - Double(remaining) / Double(max(1, $0)) }
-                    timerPanel(seconds: remaining, progress: progress)
-                        .onChange(of: context.date, initial: true) { _, now in library.finishFocusIfNeeded(now) }
-                }
-            } else if library.desk.examStart != nil {
-                NavigationLink { ExamDesk(library: library) } label: {
-                    DeskBanner(symbol:"timer", title:"모의고사 진행 중", detail:library.desk.examTitle)
-                }.buttonStyle(.plain)
-            } else {
-                timerPanel(seconds: minutes * 60, progress: nil)
-            }
-            VesperSection(title: "이번 주 집중 기록") {
-                VStack(spacing: 0) {
-                    LabeledContent("합계", value: studyDuration(sessions.reduce(0) { $0 + $1.seconds }))
-                        .font(.subheadline.weight(.semibold))
-                        .padding(16)
-                    ForEach(sessions) { row in
-                        Divider().padding(.horizontal, 16)
-                        LabeledContent(row.started.formatted(.dateTime.month().day().hour().minute().locale(locale)),
-                                       value: studyDuration(row.seconds))
-                            .font(.subheadline.monospacedDigit())
-                            .padding(16)
-                    }
-                }
-                .vesperSurface()
-            }
-        }
-        .navigationTitle("집중 타이머")
-    }
-
-    private func studyDuration(_ seconds: Int) -> String {
-        Duration.seconds(seconds).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated, maximumUnitCount: 2).locale(locale))
-    }
-
-    private func timerPanel(seconds: Int, progress: Double?) -> some View {
-        VStack(spacing: 18) {
-            Image(systemName: library.data.focus == nil ? "timer" : "hourglass")
-                .font(.title3.weight(.medium))
-                .foregroundStyle(theme.accent)
-                .frame(width: 54, height: 54)
-                .background(theme.accent.opacity(0.10), in: Circle())
-                .overlay {
-                    Circle().strokeBorder(theme.accent.opacity(0.23), lineWidth: 1)
-                }
-                .accessibilityHidden(true)
-            Text(verbatim: seconds >= 3600 ? String(format: "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60) : String(format: "%02d:%02d", seconds / 60, seconds % 60))
-                .font(.system(size: timerSize, weight: .medium).monospacedDigit())
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-                .contentTransition(.numericText(countsDown: progress != nil))
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: seconds)
-            if let progress {
-                ProgressView(value: progress)
-                    .tint(theme.accent)
-                    .animation(reduceMotion ? nil : .linear(duration: 0.28), value: progress)
-            }
-            if library.data.focus != nil {
-                Button("집중 종료") { library.stopFocus() }.buttonStyle(VesperPrimaryAction())
-            } else {
-                Stepper("뽀모도로 \(minutes)분", value: $minutes, in: 5...120, step: 5)
-                    .font(.subheadline.weight(.medium))
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) { startActions }
-                    VStack(spacing: 8) { startActions }
-                }
-            }
-        }
-        .padding(22)
-        .frame(maxWidth: .infinity)
-        .vesperSurface(featured: true)
-    }
-
-    @ViewBuilder private var startActions: some View {
-        Button("뽀모도로 시작") { library.startFocus(seconds: minutes * 60) }
-            .buttonStyle(VesperPrimaryAction())
-        Button { library.startFocus(seconds: nil) } label: {
-            Text("자유 집중 시작")
-                .font(.subheadline.weight(.semibold))
-                .padding(.horizontal, 14)
-                .frame(minHeight: 44)
-                .foregroundStyle(.primary)
-                .background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 11))
-        }
-        .buttonStyle(VesperPressStyle())
-    }
-}
-
 private struct CalixSettings: View {
     let library: CalixLibrary
     @Environment(\.vesperTheme) private var theme
@@ -572,7 +470,11 @@ private struct CalixSettings: View {
         } message: { Text("이 기기에 동기화된 학교 일정과 출결이 지워집니다.") }
         .confirmationDialog("이 기기의 Calix 데이터를 초기화할까요?", isPresented: $confirmReset, titleVisibility: .visible) {
             Button("전체 초기화", role: .destructive) {
-                if library.update({ $0 = CalixData() }) { AssistantPass.clear();CalixDisk().erasePrints();ReaderBytes.eraseCopies();Task { await CanvasBrowser.clearSession() }; library.refreshReminders() }
+                let tracks=library.desk.soundFiles ?? []
+                if library.update({ $0 = CalixData() }) {
+                    StudyAudio.shared.stop()
+                    tracks.forEach{$0.removeCopy()}
+                    AssistantPass.clear();CalixDisk().erasePrints();ReaderBytes.eraseCopies();Task { await CanvasBrowser.clearSession() }; library.refreshReminders() }
             }
         }
         .alert("Calix Vesper \(Self.version)", isPresented: $about) { Button("닫기", role: .cancel) {} }

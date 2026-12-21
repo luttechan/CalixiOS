@@ -123,7 +123,7 @@ struct StudyDesk: View {
         case "books": return desk.items("book").filter{within($0.field("finished"))}.count
         case "pages": return desk.items("book").reduce(0) { n,book in n+(book["log"]?.object.filter{within($0.key)}.values.reduce(0){$0+(Int($1.string) ?? 0)} ?? 0) }
         case "steps": return row["steps"]?.array.filter{$0["done"] == .flag(true)}.count ?? 0
-        case "review": return (desk.records["focus_activities"]?.array.filter{$0.object.number("review")==1 && within($0["day"].string)}.reduce(0){ $0+$1.object.number("seconds") } ?? 0)/60
+        case "review": return sessions.filter{$0.review==true}.reduce(0){$0+$1.seconds}/60
         default: return row.number("count")
         }
     }

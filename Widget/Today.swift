@@ -7,6 +7,14 @@ private struct Summary: TimelineEntry {
     var tasks = 0
     var events = 0
     var end: Date?
+    var start: Date?
+    var elapsed: Int?
+    var resting = false
+    var caption:String{
+        if end != nil{return "남은 시간"}
+        if start != nil{return resting ? "잠시 휴식":"집중 중"}
+        return elapsed == nil ? "오늘 집중":"일시정지"
+    }
     var visible = false
 }
 private struct Provider: TimelineProvider {
@@ -16,7 +24,7 @@ private struct Provider: TimelineProvider {
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<Summary>)->Void) {
         let entry = current()
-        let tomorrow = Calendar.current.startOfDay(for:Date()).addingTimeInterval(86400)
+        let tomorrow = Calendar.current.dateInterval(of:.day,for:Date())?.end ?? Date().addingTimeInterval(86400)
         let target = min(entry.end ?? tomorrow,tomorrow)
         completion(Timeline(entries:[entry],policy:.after(max(Date().addingTimeInterval(60),target))))
     }
@@ -29,6 +37,11 @@ private struct Provider: TimelineProvider {
         entry.seconds = summary["seconds"] ?? 0
         entry.tasks = summary["tasks"] ?? 0
         entry.events = summary["events"] ?? 0
+        if let pause=summary["paused"]{entry.elapsed=pause}
+        if let start=summary["started"] ?? summary["rest"]{
+            entry.start=Date(timeIntervalSince1970:Double(start))
+            entry.resting=summary["rest"] != nil
+        }
         if let end = summary["end"],Double(end)>Date().timeIntervalSince1970 {entry.end = Date(timeIntervalSince1970:Double(end))}
         return entry
     }
@@ -41,6 +54,10 @@ private struct TodayView:View {
     @ViewBuilder private var clock:some View {
         if let end = entry.end {
             Text(timerInterval:entry.date...end,countsDown:true).monospacedDigit()
+        } else if let start=entry.start{
+            Text(start,style:.timer).monospacedDigit()
+        } else if let seconds=entry.elapsed{
+            Text(String(format:"%02d:%02d",seconds/60,seconds%60)).monospacedDigit()
         } else {Text(duration).monospacedDigit()}
     }
     var body: some View {
@@ -54,7 +71,7 @@ private struct TodayView:View {
                 }
             } else if family == .accessoryRectangular {
                 VStack(alignment:.leading) {
-                    Text(entry.end==nil ? "오늘 집중" : "남은 시간").font(.caption)
+                    Text(entry.caption).font(.caption)
                     clock.font(.headline)
                     Text("일정 \(entry.events)  할 일 \(entry.tasks)").font(.caption)
                 }
@@ -68,7 +85,7 @@ private struct TodayView:View {
                             Text(entry.date,format:.dateTime.weekday()).font(.caption)
                         }
                         Spacer()
-                        Text(entry.end==nil ? "오늘 집중" : "남은 시간").font(.caption).foregroundStyle(.white.opacity(0.75))
+                        Text(entry.caption).font(.caption).foregroundStyle(.white.opacity(0.75))
                         clock.font(.system(size:32,weight:.bold,design:.rounded)).lineLimit(1).minimumScaleFactor(0.55)
                         if family == .systemSmall {
                             Text("일정 \(entry.events)   할 일 \(entry.tasks)").font(.caption2.weight(.medium)).foregroundStyle(mint)

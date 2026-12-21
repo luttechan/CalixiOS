@@ -283,7 +283,10 @@ struct StudioReader:View {
             Spacer()
             Button{session.focus()}label:{
                 if session.linked,let timer=session.library.data.focus {
-                    Text(timer.started,style:.timer).monospacedDigit().frame(maxWidth:85)
+                    TimelineView(.periodic(from:.now,by:1)){tick in
+                        Text(timer.status == .rest ? "휴식":timer.clockLabel(tick.date)).monospacedDigit().font(.caption)
+                            .lineLimit(1).minimumScaleFactor(0.68).frame(maxWidth:85)
+                    }
                 } else {Label("학습",systemImage:"play.circle.fill")}
             }.disabled(session.library.desk.examStart != nil)
         }.buttonStyle(ReaderButton()).padding(.horizontal,14)

@@ -1006,7 +1006,7 @@ private struct StudyShortcuts:View {
                 if library.desk.examStart != nil { ExamDesk(library:library) }
                 else {CalixStudy(library:library)}
             } label: {
-                card("timer","집중 시간",library.desk.examStart != nil ? "시험 진행 중" : library.data.focus == nil ? "\(minutes)분" : "집중 중",.indigo)
+                card("timer","집중 시간",library.desk.examStart != nil ? "시험 진행 중" : library.data.focus == nil ? "\(minutes)분" : library.data.focus?.status == .rest ? "휴식 중" : library.data.focus?.status == .paused ? "일시정지":"집중 중",.indigo)
             }
         }.buttonStyle(.plain)
     }

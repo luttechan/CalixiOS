@@ -298,9 +298,12 @@ enum AuroraWorkspace {
             ])
         }
         for item in data.focusHistory {
-            put("focus", item.id.uuidString, mobile(item.id), [
-                "day": .text(AuroraCodec.day(item.started)), "seconds": .integer(item.seconds),
-            ])
+            var row:AuroraRecord=["day":.text(AuroraCodec.day(item.started)),"seconds":.integer(item.seconds)]
+            if !(item.activity ?? "").isEmpty || item.review==true {
+                row["activity"] = .text(item.activity ?? "")
+                row["review"] = .flag(item.review==true)
+            }
+            put("focus",item.id.uuidString,mobile(item.id),row)
         }
         for (key, title) in data.holidays {
             put("holiday", key, "holiday:" + key, ["day": .text(key), "title": .text(title), "enabled": .flag(true)])
@@ -513,7 +516,11 @@ enum AuroraWorkspace {
         case "focus":
             guard let id, let date = AuroraCodec.date(row.string("day")) else { return }
             let previous = data.focusHistory.first { $0.id == id }
-            put(&data.focusHistory, CalixFocusRecord(id: id, started: previous?.started ?? date, seconds: row.int("seconds")))
+            let start:Date
+            if let stamp=previous?.started,AuroraCodec.day(stamp)==row.string("day"){start=stamp}else{start=date}
+            put(&data.focusHistory, CalixFocusRecord(id:id,started:start,seconds:row.int("seconds"),
+                activity:row["activity"]==nil ? previous?.activity:row.string("activity"),
+                review:row["review"]==nil ? previous?.review:row.bool("review")))
         case "holiday":
             data.holidays[native] = row.bool("enabled") ? title : nil
         default: break

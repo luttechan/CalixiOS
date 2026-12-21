@@ -14,8 +14,8 @@ struct ProgressMonth:View {
         let desk=library.desk
         switch metric{
         case 1:
-            let records=desk.records["focus_activities"]?.array.map(\.object) ?? []
-            return Dictionary(grouping:records.filter{$0.number("review")==1}){$0.field("day")}.mapValues{list in list.reduce(0){$0+$1.number("seconds")}}
+            let reviewed=library.data.focusHistory.filter{$0.review==true}
+            return Dictionary(grouping:reviewed){deskDate($0.started)}.mapValues{list in list.reduce(0){$0+$1.seconds}}
         case 2:
             var pages=[String:Int]()
             for book in desk.items("book"){

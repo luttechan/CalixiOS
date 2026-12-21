@@ -66,6 +66,8 @@ enum CalixScreenshot {
         """
         let report: String
         do {
+            try SoundChecks.test()
+            try SessionChecks.test()
             try DialChecks.test()
             try PrintChecks.test()
             try PlannerChecks.test()
@@ -472,7 +474,7 @@ enum CalixScreenshot {
         case "deadlines", "deadlines-light", "deadlines-large": 1
         case "calendar": 2
         case "courses": 3
-        case "more", "aurora-link", "timetable", "checklist", "grades", "study", "settings", "syncing", "attendance", "journal", "secret", "desk", "trends", "exam", "papers", "interpreter", "editor", "review", "pdfindex", "orchard", "cloud", "cottage", "garden", "atelier", "interior", "loot", "cottage-map", "craft", "forge", "souvenir", "assistant-choice", "cocoa", "paper-setup", "sitting", "omr", "lab-map", "lab-note", "plans", "scholar", "diet", "remedy", "month", "card", "petcard", "clock": 4
+        case "more", "aurora-link", "timetable", "checklist", "grades", "study", "settings", "syncing", "attendance", "journal", "secret", "desk", "trends", "exam", "papers", "interpreter", "editor", "review", "pdfindex", "orchard", "cloud", "cottage", "garden", "atelier", "interior", "loot", "cottage-map", "craft", "forge", "souvenir", "assistant-choice", "cocoa", "paper-setup", "sitting", "omr", "lab-map", "lab-note", "plans", "scholar", "diet", "remedy", "month", "card", "petcard", "clock", "studying", "rest", "radio": 4
         default: 0
         }
     }
@@ -490,6 +492,12 @@ enum CalixScreenshot {
         result.preferences.studentNumber = "202600001"
         result.preferences.theme = page == "deadlines-light" ? .glacier : .vesper
         if page=="clock" || page=="fruitwatch"{result.clockFace=DialSettings(dial:"orchard")}
+        if page=="studying" || page=="rest"{
+            var focus=CalixFocus(started:now.addingTimeInterval(-395),seconds:1500)
+            focus.task=FocusLabel(mode:"timer",title:"구문론")
+            if page=="rest"{focus.transition(.rest,at:now.addingTimeInterval(-86))}
+            result.focus=focus
+        }
         result.canvasID = "fixture"
         result.lastSync = now
         result.events = [

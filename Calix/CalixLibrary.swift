@@ -127,13 +127,18 @@ struct CalixFocus: Codable, Identifiable {
     var id = UUID()
     var started = Date()
     var seconds: Int? = 1500
-    var endsAt: Date? { seconds.map { started.addingTimeInterval(Double($0)) } }
+    var mode:Status?
+    var changed:Date?
+    var spans:[FocusSpan]?
+    var task:FocusLabel?
 }
 
 struct CalixFocusRecord: Codable, Identifiable {
     var id: UUID
     var started: Date
     var seconds: Int
+    var activity:String?
+    var review:Bool?
 }
 
 struct CalixAttendance: Codable, Identifiable {
@@ -369,42 +374,6 @@ final class CalixLibrary {
         catch { return false }
     }
 
-    func startFocus(seconds: Int?) {
-        guard desk.examStart == nil, data.focus == nil else {issue = "진행 중인 학습을 먼저 종료하세요.";return}
-        let focus = CalixFocus(seconds: seconds)
-        guard update({ $0.focus = focus }), seconds != nil else { return }
-        let sound = data.preferences.notifySound
-        Task {
-            let center = UNUserNotificationCenter.current()
-            guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true,
-                  data.focus?.id == focus.id, let end = focus.endsAt, end > Date() else { return }
-            let content = UNMutableNotificationContent()
-            content.title = String(localized: "뽀모도로 완료", locale: Locale(identifier: data.preferences.language ?? "ko"))
-            if sound { content.sound = .default }
-            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, end.timeIntervalSinceNow), repeats: false)
-            try? await center.add(UNNotificationRequest(identifier: "calix.focus.\(focus.id)", content: content, trigger: trigger))
-            if data.focus?.id != focus.id {
-                center.removePendingNotificationRequests(withIdentifiers: ["calix.focus.\(focus.id)"])
-            }
-        }
-    }
-
-    func finishFocusIfNeeded(_ now: Date = .now) {
-        guard let end = data.focus?.endsAt, end <= now else { return }
-        stopFocus(at: end)
-    }
-
-    func stopFocus(at date: Date = .now) {
-        guard let focus = data.focus else { return }
-        let seconds = max(0, Int(date.timeIntervalSince(focus.started)))
-        update { draft in
-            if seconds > 0 {
-                draft.focusHistory.append(CalixFocusRecord(id: focus.id, started: focus.started, seconds: seconds))
-            }
-            draft.focus = nil
-        }
-    }
-
     func setReminders(_ enabled: Bool) async {
         if enabled {
             guard (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) == true else {
@@ -532,6 +501,11 @@ extension CalixLibrary {
             summary["tasks"] = data.tasks.filter{!$0.done && $0.due.map(calendar.isDateInToday)==true}.count +
                 desk.items("block").filter{!$0.yes("done") && $0.field("day")==deskDate(.now)}.count
             summary["events"] = data.events.filter{!$0.done && $0.due.map(calendar.isDateInToday)==true}.count
+            if let focus=data.focus {
+                if focus.status == .active && focus.seconds==nil {summary["started"]=Int(Date.now.timeIntervalSince1970)-focus.elapsed(.now)}
+                else if let rest=focus.currentRest {summary["rest"]=Int(rest.timeIntervalSince1970)}
+                else if focus.status == .paused {summary["paused"]=focus.elapsed(.now)}
+            }
             if let end=desk.sitting?.end(.now) {summary["end"] = Int(end.timeIntervalSince1970)}
             else if let end = data.focus?.endsAt {summary["end"] = Int(end.timeIntervalSince1970)}
         }
