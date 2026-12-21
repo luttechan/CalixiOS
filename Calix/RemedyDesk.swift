@@ -91,7 +91,7 @@ struct RemedyDesk:View {
                     }
                 }
             }
-        }.studySurface().navigationTitle("복약 관리")
+        }.studySurface().environment(\.timeZone,StudyZone.calendar.timeZone).navigationTitle("복약 관리")
         .sheet(item:$draft){item in MedicineEditor(library:library,row:item.row)}
     }
 }
@@ -109,7 +109,7 @@ private struct MedicineEditor:View{
         Binding(get:{
             guard times.indices.contains(index) else{return .now}
             let t=times[index].string
-            return Calendar.current.date(bySettingHour:Int(t.prefix(2)) ?? 0,minute:Int(t.suffix(2)) ?? 0,second:0,of:.now) ?? .now
+            return StudyZone.calendar.date(bySettingHour:Int(t.prefix(2)) ?? 0,minute:Int(t.suffix(2)) ?? 0,second:0,of:.now) ?? .now
         },set:{date in
             var copy=times
             guard copy.indices.contains(index) else{return}

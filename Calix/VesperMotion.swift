@@ -63,7 +63,7 @@ struct VesperIntro: View {
     }
 }
 
-private struct VesperMark: Shape {
+struct VesperMark: Shape {
     func path(in rect: CGRect) -> Path {
         Path { path in
             path.move(to: CGPoint(x: rect.width * 0.25, y: rect.height * 0.30))

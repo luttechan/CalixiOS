@@ -174,6 +174,14 @@ struct ReaderShelf:Codable {
 }
 
 struct ReaderBytes {
+    static func eraseCopies(){
+        guard let root=try? FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,appropriateFor:nil,create:false),
+              let files=try? FileManager.default.contentsOfDirectory(at:root.appendingPathComponent("Interpreter",isDirectory:true),includingPropertiesForKeys:nil) else{return}
+        for url in files where url.pathExtension=="pdf" {
+            let key=url.deletingPathExtension().lastPathComponent
+            if key.count==64 && key.allSatisfy(\.isHexDigit){try? FileManager.default.removeItem(at:url)}
+        }
+    }
     let data:Data
     let title:String
     let hash:String

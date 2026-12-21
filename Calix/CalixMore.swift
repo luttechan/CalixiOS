@@ -19,6 +19,9 @@ struct CalixMore: View {
         case "journal": CalixDiary(library: library, secret: false)
         case "secret": CalixDiary(library: library, secret: true)
         case "desk": StudyDesk(library: library)
+        case "month": ProgressMonth(library:library)
+        case "card":RecordStudio(library:library)
+        case "petcard":RecordStudio(library:library,orchard:true)
         case "diet": DailyMealDesk(library:library,date:.now)
         case "remedy": RemedyDesk(library:library,date:.now)
         case "trends": StudyTrends(library: library)
@@ -61,6 +64,7 @@ struct CalixMore: View {
             group("학습 도구") {
                 destination("플래너", "book.pages") { StudyDesk(library: library) }
                 Divider().padding(.leading, 55)
+                destination("기록 카드", "square.on.square") { RecordStudio(library:library) }
                 destination("학습 통계", "chart.bar.xaxis") { StudyTrends(library: library) }
                 Divider().padding(.leading, 55)
                 destination("실전 모의고사", "timer.square") { ExamDesk(library: library) }
@@ -525,7 +529,7 @@ private struct CalixSettings: View {
             notificationSection
             schoolSection
             Section("데이터 관리") {
-                Button("iOS 데이터 백업") { exportBackup() }
+                Button("일정과 학습 기록 내보내기") { exportBackup() }
                 Button("Calix 백업 가져오기") { backupImport = true }
                 Button("기기 데이터 초기화", role: .destructive) { confirmReset = true }
             }
@@ -566,7 +570,7 @@ private struct CalixSettings: View {
         } message: { Text("이 기기에 동기화된 학교 일정과 출결이 지워집니다.") }
         .confirmationDialog("이 기기의 Calix 데이터를 초기화할까요?", isPresented: $confirmReset, titleVisibility: .visible) {
             Button("전체 초기화", role: .destructive) {
-                if library.update({ $0 = CalixData() }) { AssistantPass.clear();Task { await CanvasBrowser.clearSession() }; library.refreshReminders() }
+                if library.update({ $0 = CalixData() }) { AssistantPass.clear();CalixDisk().erasePrints();ReaderBytes.eraseCopies();Task { await CanvasBrowser.clearSession() }; library.refreshReminders() }
             }
         }
         .alert("Calix Vesper \(Self.version)", isPresented: $about) { Button("닫기", role: .cancel) {} }
@@ -675,6 +679,15 @@ private struct CalixSettings: View {
             exported.journals.removeAll(where: \.secret)
             exported.grades.removeAll()
             exported.focus = nil
+            exported.studyDesk = nil
+            exported.studyPrints = nil
+            exported.readerShelf = nil
+            exported.scholarNotebook = nil
+            exported.clockFace = nil
+            exported.auroraLink = nil
+            exported.auroraSchoolOwner = nil
+            exported.auroraSchoolEvents = nil
+            exported.gradeScales = nil
             exported.preferences.department = nil
             exported.preferences.studentNumber = nil
             backupDocument = try CalixBackup(contents: JSONEncoder().encode(exported))

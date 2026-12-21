@@ -81,6 +81,9 @@ struct OrchardFront:View {
             }.font(.subheadline).buttonStyle(.bordered)
         }.cottagePanel(12)
         Button {route(.bond)}label:{FriendGauge(store:store)}.buttonStyle(.plain)
+        NavigationLink{RecordStudio(library:store.library,orchard:true)}label:{
+            Label("과수원 기록 카드",systemImage:"square.and.arrow.up").font(.subheadline).frame(maxWidth:.infinity,minHeight:42)
+        }.buttonStyle(.bordered)
         Button {route(.chest)}label:{
             HStack { Label("달빛 상자",systemImage:"gift");Spacer();Text("\(s.boxes)개");Image(systemName:"chevron.right") }.font(.subheadline.bold()).cottagePanel()
         }.buttonStyle(.plain)

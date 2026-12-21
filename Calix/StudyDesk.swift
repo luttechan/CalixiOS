@@ -1,9 +1,20 @@
 import SwiftUI
 
 func deskID() -> String { UUID().uuidString.replacingOccurrences(of:"-",with:"").lowercased() }
-func deskDate(_ value: Date) -> String { AuroraCodec.day(value) }
+enum StudyZone {
+    static let calendar:Calendar = {
+        var cal=Calendar(identifier:.gregorian)
+        cal.timeZone=TimeZone(identifier:"Asia/Seoul") ?? .current
+        return cal
+    }()
+    static func key(_ value:Date)->String{
+        let n=calendar.dateComponents([.year,.month,.day],from:value)
+        return String(format:"%04d-%02d-%02d",n.year ?? 0,n.month ?? 0,n.day ?? 0)
+    }
+}
+func deskDate(_ value: Date) -> String { StudyZone.key(value) }
 func deskClock(_ value: Date) -> String {
-    let cal = Calendar.current
+    let cal = StudyZone.calendar
     return String(format:"%02d:%02d",cal.component(.hour,from:value),cal.component(.minute,from:value))
 }
 func deskTime(_ seconds: Int) -> String {
@@ -47,6 +58,10 @@ struct StudyDesk: View {
     @State private var section = "block"
     @State private var draft:Draft?
     @State private var query = ""
+    init(library:CalixLibrary,date:Date = .now){
+        self.library=library
+        _date=State(initialValue:date)
+    }
     private var day:String { deskDate(date) }
     private var desk:StudyDeskData { library.desk }
     private var current:DeskRow { desk.items("day").first { $0.field("id")==day } ?? ["id":.text(day)] }
@@ -80,7 +95,7 @@ struct StudyDesk: View {
                 Button { toggle(row) } label: {
                     Image(systemName:done ? "checkmark.circle.fill" : "circle").font(.title2)
                 }.buttonStyle(.borderless).accessibilityLabel(done ? "완료 취소":"완료")
-                 .disabled(day > deskDate(.now) || (section=="habit" && (row.field("start") > day || !(row["weekdays"]?.array.contains(.whole((Calendar.current.component(.weekday,from:date)+5)%7)) ?? true))))
+                 .disabled(day > deskDate(.now) || (section=="habit" && (row.field("start") > day || !(row["weekdays"]?.array.contains(.whole((StudyZone.calendar.component(.weekday,from:date)+5)%7)) ?? true))))
             }
             Button { edit(section,row) } label: {
                 VStack(alignment:.leading,spacing:6) {
@@ -139,6 +154,7 @@ struct StudyDesk: View {
                 }
                 Button { edit(section,["id":.text(deskID()),"day":.text(day),"start":.text(day),"end":.text(day)]) } label:{ Label("기록 추가",systemImage:"plus") }
             }
+            if day<=deskDate(.now){ DayPhotos(library:library,day:day) }
             if !desk.conflicts.isEmpty {
                 Section("양쪽에서 수정된 기록") {
                     ForEach(desk.conflicts.keys.sorted(),id:\.self) { key in
@@ -156,7 +172,10 @@ struct StudyDesk: View {
                 }
             }
         }
-        .studySurface().navigationTitle("플래너")
+        .studySurface().navigationTitle("플래너").environment(\.timeZone,StudyZone.calendar.timeZone)
+        .toolbar{ToolbarItem(placement:.primaryAction){
+            NavigationLink{ProgressMonth(library:library)}label:{Label("학습 달력",systemImage:"calendar")}
+        }}
         .searchable(text:$query,prompt:"계획, 메모, 도서 검색")
         .sheet(item:$draft){ value in DeskEditor(library:library,kind:value.kind,row:value.row) }
     }
@@ -296,7 +315,7 @@ private struct DeskEditor: View {
                 target=steps.count
             }
             if row.field("metric")=="studyDays",let start=AuroraCodec.date(row.field("start")),let end=AuroraCodec.date(row.field("end")),
-              target>(Calendar.current.dateComponents([.day],from:start,to:end).day ?? 0)+1 {message="설정 기간보다 목표 일수가 많습니다.";return}
+              target>(StudyZone.calendar.dateComponents([.day],from:start,to:end).day ?? 0)+1 {message="설정 기간보다 목표 일수가 많습니다.";return}
             guard target<=1_000_000 else{message="목표는 100만까지 입력할 수 있습니다.";return}
             row["target"] = .whole(target)
         }

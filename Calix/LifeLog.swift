@@ -33,7 +33,7 @@ enum LifeLog {
         let meds=desk.items("medicine").filter{!$0.yes("paused")}
         guard !meds.isEmpty,limit>0 else{return []}
         let days=Dictionary(desk.items("day").map{($0.field("id"),$0["doses"]?.array ?? [])},uniquingKeysWith:{a,_ in a})
-        let cal=Calendar.current
+        let cal=StudyZone.calendar
         var alerts=[(Date,String,String)]()
         for med in meds {
             let id=med.field("id")
@@ -128,7 +128,7 @@ enum PlannerChecks {
               LifeLog.sleep(["bed":.text("23:45"),"wake":.text("07:20")])==deskTime(27300) else{throw ExchangeIssue.key}
         var desk=StudyDeskData()
         let med:DeskRow=["id":.text("z"),"name":.text("예시"),"showName":.flag(true),"times":.list([.text("09:00"),.text("14:00")]),"start":.text(date),"until":.text(date)]
-        let base=Calendar.current.startOfDay(for:.now)
+        let base=StudyZone.calendar.startOfDay(for:.now)
         desk.plan("medicine",med)
         let alerts=LifeLog.reminders(desk,privateMode:true,now:base)
         guard alerts.count==2,alerts[0].2=="복약 시간",let taken=LifeLog.dose(["id":.text(date)],med:med,time:"09:00",state:"taken",at:"08:44"),

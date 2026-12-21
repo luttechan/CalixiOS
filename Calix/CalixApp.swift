@@ -66,6 +66,7 @@ enum CalixScreenshot {
         """
         let report: String
         do {
+            try PrintChecks.test()
             try PlannerChecks.test()
             try AcademicChecks.test()
             try LabChecks.test()
@@ -470,7 +471,7 @@ enum CalixScreenshot {
         case "deadlines", "deadlines-light", "deadlines-large": 1
         case "calendar": 2
         case "courses": 3
-        case "more", "aurora-link", "timetable", "checklist", "grades", "study", "settings", "syncing", "attendance", "journal", "secret", "desk", "trends", "exam", "papers", "interpreter", "editor", "review", "pdfindex", "orchard", "cloud", "cottage", "garden", "atelier", "interior", "loot", "cottage-map", "craft", "forge", "souvenir", "assistant-choice", "cocoa", "paper-setup", "sitting", "omr", "lab-map", "lab-note", "plans", "scholar", "diet", "remedy": 4
+        case "more", "aurora-link", "timetable", "checklist", "grades", "study", "settings", "syncing", "attendance", "journal", "secret", "desk", "trends", "exam", "papers", "interpreter", "editor", "review", "pdfindex", "orchard", "cloud", "cottage", "garden", "atelier", "interior", "loot", "cottage-map", "craft", "forge", "souvenir", "assistant-choice", "cocoa", "paper-setup", "sitting", "omr", "lab-map", "lab-note", "plans", "scholar", "diet", "remedy", "month", "card", "petcard": 4
         default: 0
         }
     }
@@ -521,6 +522,11 @@ enum CalixScreenshot {
             CalixFocusRecord(id: UUID(), started: now, seconds: 1500),
             CalixFocusRecord(id: UUID(), started: now.addingTimeInterval(-86400), seconds: 2400),
         ]
+        if ["month","petcard","card"].contains(page ?? "") {
+            for day in 2...28 where day%5 != 1 {
+                if let date=due(-day){result.focusHistory.append(CalixFocusRecord(id:UUID(),started:date,seconds:day*213%8400+454))}
+            }
+        }
         var desk = StudyDeskData()
         desk.records["rewards"] = .map(["earnedTier":.whole(3),"current":.whole(0),"paidBalance":.whole(46),"streak":.whole(5),"stageGrowth":.whole(30),"next":.whole(80),"balance":.whole(46),"pets_left":.whole(3)])
         desk.records["planner"] = .map(["block":.list([.map(["id":.text("b1"),"title":.text("발표 자료 정리"),"day":.text(deskDate(now)),"at":.text("14:00"),"duration":.whole(40),"subject":.text("기업가정신")])])])

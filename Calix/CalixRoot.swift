@@ -819,6 +819,7 @@ struct CalixCalendar: View {
         .navigationTitle("달력")
         .toolbar {
             Menu {
+                NavigationLink{ProgressMonth(library:library)}label:{Label("학습 달력",systemImage:"chart.bar")}
                 Button { holiday = library.data.holidays[key] ?? ""; editingHoliday = true } label: {
                     Label("휴일 이름 편집", systemImage: "pencil")
                 }

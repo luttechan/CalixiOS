@@ -259,6 +259,8 @@ struct CalixData: Codable {
     var lastSync: Date?
     var readerShelf: ReaderShelf?
     var scholarNotebook: ScholarNotebook?
+    var studyPrints:[String:[UUID]]?
+    var clockFace:DialSettings?
     var studyDesk: StudyDeskData?
     var auroraLink: AuroraLinkState?
     var auroraSchoolOwner: String?
@@ -460,11 +462,11 @@ final class CalixLibrary {
     }
 }
 
-private struct CalixDisk {
+struct CalixDisk {
     private let service = "io.github.luttechan.calix.ios.storage"
     private let account = "library-v1"
 
-    private func file() throws -> URL {
+    func file() throws -> URL {
         let folder = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
         return folder.appendingPathComponent("calix-library.v1")
     }
@@ -485,7 +487,7 @@ private struct CalixDisk {
         try combined.write(to: file(), options: [.atomic, .completeFileProtection])
     }
 
-    private func key(create: Bool) throws -> SymmetricKey {
+    func key(create: Bool) throws -> SymmetricKey {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -545,6 +547,7 @@ extension CalixLibrary {
             if data.preferences.studyAlerts==true,let session=desk.sitting {queue.append(contentsOf:session.timeline(.now))}
             let fmt = DateFormatter()
             fmt.locale = Locale(identifier:"en_US_POSIX")
+            fmt.timeZone=StudyZone.calendar.timeZone
             fmt.dateFormat = "yyyy-MM-dd HH:mm"
             for row in (data.preferences.studyAlerts==true ? desk.items("block"):[]) where !row.yes("done") && !row.field("at").isEmpty {
                 if let start = fmt.date(from:row.field("day")+" "+row.field("at")) {

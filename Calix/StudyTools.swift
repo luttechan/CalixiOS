@@ -15,7 +15,7 @@ struct StudyTrends:View {
     @State private var offset = 0
     @State private var selected:Date?
     private var days:[DailyTotal] {
-        let cal = Calendar.current
+        let cal = StudyZone.calendar
         let today = cal.startOfDay(for:Date())
         let records = Dictionary(grouping:library.data.focusHistory) {cal.startOfDay(for:$0.started)}
         return (0..<span).compactMap { index in
@@ -41,7 +41,7 @@ struct StudyTrends:View {
                     BarMark(x:.value("일자",d.day,unit:.day),y:.value("분",Double(d.seconds)/60))
                         .foregroundStyle(library.data.preferences.theme.accent.gradient).cornerRadius(3)
                 }.chartXSelection(value:$selected).frame(height:186).padding(.vertical,8)
-                if let selected, let item = list.first(where:{Calendar.current.isDate($0.day,inSameDayAs:selected)}) {
+                if let selected, let item = list.first(where:{StudyZone.calendar.isDate($0.day,inSameDayAs:selected)}) {
                     LabeledContent(item.day.formatted(.dateTime.year().month().day().locale(locale)),value:deskTime(item.seconds))
                 }
                 LabeledContent("하루 평균",value:deskTime(total/span))
@@ -50,11 +50,15 @@ struct StudyTrends:View {
                     LabeledContent("최장 집중",value:"\(deskDate(best.day))  \(deskTime(best.seconds))")
                 }
             }
+            Section{
+                NavigationLink{ProgressMonth(library:library)}label:{Label("학습 달력",systemImage:"calendar")}
+                NavigationLink{RecordStudio(library:library)}label:{Label("기록 카드 만들기",systemImage:"rectangle.on.rectangle")}
+            }
             Section("날짜별 합계") {
                 ForEach(Array(list.reversed()).filter{$0.seconds>0}) { d in
                     LabeledContent(d.day.formatted(.dateTime.year().month().day().locale(locale)),value:deskTime(d.seconds))
                 }
             }
-        }.studySurface().navigationTitle("학습 통계")
+        }.studySurface().environment(\.timeZone,StudyZone.calendar.timeZone).navigationTitle("학습 통계")
     }
 }
