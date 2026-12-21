@@ -46,7 +46,7 @@ enum MobileVault {
 }
 extension StudyDeskData{
     var shareable:[String:DeskEdit]{
-        let common:Set<String> = ["goal","book","quote","block","memo","rest","room","care","research","enrollment","examPlan","exam"]
+        let common:Set<String> = ["goal","book","quote","block","memo","rest","room","care","style","research","enrollment","examPlan","exam"]
         let optional:Set<String> = ["day","habit","medicine"]
         return edits.filter{common.contains($0.value.kind) || (health && optional.contains($0.value.kind))}
     }

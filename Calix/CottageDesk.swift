@@ -1,10 +1,12 @@
 import SwiftUI
 
 enum CottagePage:String,Identifiable,CaseIterable {
-    case wardrobe="방 꾸미기", plans="건축 설계", chest="달빛 상자", map="여행 지도", craft="합성 공방", stars="별빛 강화", memory="추억 서랍", bond="호감도", preset="배치 보관함", look="펫 외형", library="소품 도감", notices="제작과 저작권"
+    case closet="칭호와 배지", vista="배경 보관함", wardrobe="방 꾸미기", plans="건축 설계", chest="달빛 상자", map="여행 지도", craft="합성 공방", stars="별빛 강화", memory="추억 서랍", bond="호감도", preset="배치 보관함", look="펫 외형", library="소품 도감", notices="제작과 저작권"
     var id:Self{self}
     var symbol:String {
         switch self {
+        case .closet:"rosette"
+        case .vista:"photo"
         case .wardrobe:"sofa"
         case .plans:"square.3.layers.3d"
         case .chest:"gift"
@@ -131,7 +133,7 @@ struct CottageHome:View {
             #if DEBUG
             if let name=CalixScreenshot.page {
                 try? await Task.sleep(for:.milliseconds(400))
-                page=["atelier":.wardrobe,"cottage-map":.map,"loot":.chest,"interior":.plans,"forge":.stars,"craft":.craft,"souvenir":.memory][name]
+                page=["closet":.closet,"medals":.closet,"vista":.vista,"atelier":.wardrobe,"cottage-map":.map,"loot":.chest,"interior":.plans,"forge":.stars,"craft":.craft,"souvenir":.memory][name]
             }
             #endif
         }
@@ -153,6 +155,8 @@ struct CottageHome:View {
     }
     @ViewBuilder private func destination(_ option:CottagePage)->some View {
         switch option{
+        case .closet:ClosetDesk(store:store)
+        case .vista:GardenAlbum(store:store)
         case .wardrobe,.library,.look:RoomCollection(store:store,option:option)
         case .plans:BlueprintDesk(store:store)
         case .chest:ChestDesk(store:store)

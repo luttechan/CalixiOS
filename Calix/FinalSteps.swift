@@ -219,7 +219,7 @@ private struct VoyageTheatre:View {
                 PlaceArt(key:art,limit:1400).scaledToFit()
                     .overlay(alignment:.bottomTrailing){
                         if gana && ["farewell","reunion","greeting"].contains(shot.key) {CottageFriend(who:"gana",beat:store.reaction,size:116)}
-                        if ["memory-plea","last-orchard","echo"].contains(shot.key) {EquippedFruit(tier:store.activeTier,gear:store.state.gear,size:80)}
+                        if ["memory-plea","last-orchard","echo"].contains(shot.key) {EquippedFruit(grape:store.visibleGrape,tier:store.activeTier,gear:store.state.gear,size:80)}
                     }.accessibilityHidden(true)
                     .id(art).transition(.opacity)
             }

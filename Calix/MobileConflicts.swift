@@ -4,12 +4,13 @@ extension DeskEdit {
     var category:String {
         ["day":"생활 기록","goal":"목표","habit":"습관","medicine":"복약","book":"독서","quote":"구절","block":"학습 일정",
          "memo":"메모","research":"연구실","enrollment":"수강신청 계획표","care":"과일 돌보기","room":"소꿉집",
-         "rest":"휴식","exam":"시험 결과","examPlan":"모의고사 계획표"][kind] ?? "기록"
+         "style":"과수원 꾸미기","rest":"휴식","exam":"시험 결과","examPlan":"모의고사 계획표"][kind] ?? "기록"
     }
     var canRetry:Bool{!["care","room"].contains(kind)}
     func server(_ desk:StudyDeskData)->DeskRow?{
         let values:[DeskValue]
         switch kind{
+        case "style":return ["id":.text(id),"choice":desk.records.subtree("workshop")["styles"][id]]
         case "enrollment":return desk.records.subtree("enrollment").object[id]?.object
         case "research":values=desk.records.subtree("research").array
         case "exam","examPlan":values=desk.records.subtree("practice")[kind=="exam" ? "record":"plan"].array
@@ -34,7 +35,7 @@ extension DeskEdit {
     }
     static let omitted:Set<String> = ["id","rev","turn","castTicket","sequence","version","expect","before","active_from","updatedAt","parent"]
     static let terms=[
-        "title":"제목","text":"내용","oneLine":"오늘의 한 줄","name":"이름","day":"날짜","note":"메모","notes":"메모","page":"현재 쪽",
+        "choice":"설정","title":"제목","text":"내용","oneLine":"오늘의 한 줄","name":"이름","day":"날짜","note":"메모","notes":"메모","page":"현재 쪽",
         "pinned":"고정","date":"날짜","memo":"메모","done":"완료","seconds":"초","count":"수량","action":"동작","who":"어시스턴트","item":"대상",
         "review":"복습","subject":"과목","at":"시작","duration":"소요 시간","mood":"기분","weather":"날씨","water":"수분","bed":"취침",
         "wake":"기상","meals":"식사","doses":"복약","quote":"구절","author":"저자","progress":"진행도","target":"목표","unit":"단위",

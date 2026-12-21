@@ -108,20 +108,32 @@ struct RoomCollection:View {
     private var wardrobe:some View {
         List {
             Button {setLook(nil)}label:{HStack{Label("최신 단계 자동 적용",systemImage:"arrow.up.circle");Spacer()
-                if store.library.desk.favoriteFruit==nil {Image(systemName:"checkmark")}}}
+                if store.selectedPet.isEmpty {Image(systemName:"checkmark")}}}
+            if store.state.grape,let pic=CottagePictures.fetch("vista-grape.png"){
+                Button{setLook(-1)}label:{
+                    HStack{
+                        Image(uiImage:pic).interpolation(.none).resizable().scaledToFit().frame(width:50,height:45)
+                        Text("포도");Spacer()
+                        if store.selectedPet=="grape"{Image(systemName:"checkmark").foregroundStyle(.mint)}
+                    }
+                }.buttonStyle(.plain)
+            }
             ForEach(0..<min(30,store.state.level),id:\.self){level in
                 Button{setLook(level)}label:{
                     HStack{
                         Image("Pet\(level)").interpolation(.none).resizable().scaledToFit().frame(width:50,height:45)
                         Text("Lv. \(level+1)  \(CottageCatalogue.names[level])")
                         Spacer()
-                        if store.library.desk.favoriteFruit==level {Image(systemName:"checkmark").foregroundStyle(.mint)}
+                        if Int(store.selectedPet)==level {Image(systemName:"checkmark").foregroundStyle(.mint)}
                     }
                 }.buttonStyle(.plain)
             }
         }
     }
-    private func setLook(_ level:Int?){store.library.revise{$0.favoriteFruit=level}}
+    private func setLook(_ level:Int?){
+        let pick=level.map{$0<0 ? "grape":String($0)} ?? ""
+        if !store.library.revise({$0.choose("pet",pick,linked:store.state.hasPC)}){store.issue=RoomIssue.save.rawValue}
+    }
     private func source(_ item:CottageItem)->String {
         switch item.condition {
         case "space","region","craft":return store.catalog.title(item.target)

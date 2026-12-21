@@ -77,6 +77,7 @@ enum CalixScreenshot {
             try LabChecks.test()
             try StudioChecks.test()
             try TextChecks.test()
+            try GalleryChecks.test()
             try CottageChecks.test()
             try ExamChecks.test()
             let snapshot = try CanvasSnapshot.decode(fixture)
@@ -477,7 +478,7 @@ enum CalixScreenshot {
         case "deadlines", "deadlines-light", "deadlines-large": 1
         case "calendar": 2
         case "courses": 3
-        case "more", "aurora-link", "timetable", "checklist", "grades", "study", "settings", "syncing", "attendance", "journal", "secret", "desk", "trends", "exam", "papers", "epub", "interpreter", "editor", "review", "pdfindex", "orchard", "cloud", "cottage", "garden", "atelier", "interior", "loot", "cottage-map", "craft", "forge", "souvenir", "assistant-choice", "cocoa", "paper-setup", "sitting", "omr", "lab-map", "lab-note", "plans", "scholar", "diet", "remedy", "month", "card", "petcard", "clock", "studying", "rest", "radio", "anki", "conflict": 4
+        case "more", "aurora-link", "timetable", "checklist", "grades", "study", "settings", "syncing", "attendance", "journal", "secret", "desk", "trends", "exam", "papers", "epub", "interpreter", "editor", "review", "pdfindex", "orchard", "cloud", "cottage", "garden", "atelier", "interior", "loot", "cottage-map", "craft", "forge", "souvenir", "assistant-choice", "cocoa", "paper-setup", "sitting", "omr", "lab-map", "lab-note", "plans", "scholar", "diet", "remedy", "month", "card", "petcard", "clock", "studying", "rest", "radio", "anki", "conflict", "closet", "medals", "vista": 4
         default: 0
         }
     }

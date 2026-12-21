@@ -11,26 +11,33 @@ struct OrchardFront:View {
         Color.clear.aspectRatio(1.43,contentMode:.fit).overlay {
             GeometryReader {g in
                 let w=g.size.width,h=g.size.height
-                PlaceArt(key:place).scaledToFill().frame(width:w,height:h).clipped()
+                Group {
+                    if s.background.isEmpty,let filename=VistaEntry.pick("orchard",store),let pic=CottagePictures.fetch(filename,maxWidth:1024){
+                        Image(uiImage:pic).resizable()
+                    }else{PlaceArt(key:place)}
+                }.scaledToFill().frame(width:w,height:h).clipped()
                 LinearGradient(colors:[.black.opacity(0.36),.clear,.clear],startPoint:.top,endPoint:.bottom)
                 VStack {
                     HStack {
                         Button{route(.look)}label:{
-                            Label(CottageCatalogue.names[store.activeTier],systemImage:"leaf").lineLimit(1)
+                            Label(store.visibleGrape ? "포도":CottageCatalogue.names[store.activeTier],systemImage:"leaf").lineLimit(1)
                         }
                         Spacer()
-                        Button{route(.map)}label:{Label("배경",systemImage:"photo")}
+                        Menu { Button("배경 보관함"){route(.vista)};Button("여행 지도"){route(.map)} }label:{Label("배경",systemImage:"photo")}
                     }.padding(12).font(.footnote.bold()).foregroundStyle(.white).shadow(radius:3)
                     Spacer()
                 }
                 CottageFriend(who:s.who,beat:store.reaction,size:w*0.31)
                     .playWithFriend(store){route(.bond)}
                     .position(x:w*0.38,y:h*0.60)
-                EquippedFruit(tier:store.activeTier,gear:s.gear,size:w*0.21)
+                EquippedFruit(grape:store.visibleGrape,tier:store.activeTier,gear:s.gear,size:w*0.21)
                     .position(x:w*0.645,y:h*0.732)
                     .onTapGesture{route(.look)}
             }
         }.clipShape(.rect(cornerRadius:20))
+        Button{route(.closet)}label:{
+            StyleHeader(name:store.library.data.preferences.nickname,level:s.level,book:store.honors,slots:store.library.desk.regalia(linked:s.hasPC),scenery:VistaEntry.pick("profile",store))
+        }.buttonStyle(.plain).accessibilityHint("칭호, 배지, 테두리와 이름표 선택")
         Button{explanation.toggle()}label:{
             VStack(alignment:.leading,spacing:9){
                 HStack{

@@ -109,6 +109,7 @@ extension Cottage {
         default:throw RoomIssue.item
         }
         let amount=(base+base*Int((bonus(c)*2).rounded())/200)*count
+        recordCare(command,count:count,day:deskDate(.now),perFood:amount/max(1,count),firstScore:personalStats.number("score"))
         let score=personalStats.number("score")+amount
         personalStats["score"] = .whole(score)
         growth=score/100
@@ -304,8 +305,21 @@ extension StudyDeskData {
     var localOnly=false
     var reaction=FriendBeat()
     var selectedFood=0
+    var ledger:DeskRow=[:]
+    var honors:HonorBook?
+    func readHonors(){
+        let next=state.honors(library.data,catalog)
+        if next==ledger && honors != nil{return}
+        ledger=next;honors=try? HonorBook.read(next)
+    }
+    var selectedPet:String{
+        if let key=library.desk.regalia(linked:state.hasPC)["pet"]{return key}
+        return library.desk.favoriteFruit.map{String($0)} ?? ""
+    }
+    var visibleGrape:Bool{ state.grape && (selectedPet=="grape" || (selectedPet.isEmpty && state.level==1)) }
     var activeTier:Int {
-        let chosen=library.desk.favoriteFruit ?? -1
+        if visibleGrape{return 0}
+        let chosen=Int(selectedPet) ?? -1
         return chosen>=0 && chosen<state.level ? chosen:state.level-1
     }
     var preview:FurnishedRoom?
@@ -334,11 +348,12 @@ extension StudyDeskData {
             }
         }
         #if DEBUG
-        if let shot=CalixScreenshot.page,["cottage","atelier","cottage-map","loot","interior","souvenir","forge","craft","garden","cocoa"].contains(shot),input.name.isEmpty {input=CottageChecks.display(catalog)
+        if let shot=CalixScreenshot.page,["cottage","atelier","cottage-map","loot","interior","souvenir","forge","craft","garden","cocoa","closet","vista","medals"].contains(shot),input.name.isEmpty {input=CottageChecks.display(catalog)
             if shot=="cocoa" {input.who="gana";input.name="코코아 다락방";input.room.plan=nil}
         }
         #endif
         state=input
+        readHonors()
     }
     @discardableResult func send(_ change:RoomChange)->Bool {
         do {
@@ -372,7 +387,7 @@ extension StudyDeskData {
                     desk.save("care",["id":.text(deskID()),"action":.text(action),"count":.whole(count),"day":.text(day),"who":.text(draft.who),"sequence":.whole(draft.serial)])
                 } else {desk.localRoom=draft}
             }) else{throw RoomIssue.save}
-            state=draft;haptic+=1;reaction=FriendBeat(action:action,variant:selectedFood);return true
+            state=draft;readHonors();haptic+=1;reaction=FriendBeat(action:action,variant:selectedFood);return true
         } catch {issue=error.localizedDescription;return false}
     }
 }

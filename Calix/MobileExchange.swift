@@ -68,6 +68,7 @@ struct StudyDeskData: Codable {
     var ankiTarget:DeckChoice?
     var focusChoices:FocusLabel?
     var soundFiles:[StudyTrack]?
+    var personalStyle:[String:String]?
     var favoriteFruit:Int?
     var companionID:String?
     var connectedRoom:Cottage?

@@ -238,16 +238,21 @@ extension View {
 }
 
 struct EquippedFruit:View {
+    var grape=false
     let tier:Int
     let gear:[String:String]
     let size:CGFloat
+    private var petImage:Image{
+        if grape,let art=CottagePictures.fetch("vista-grape.png"){return Image(uiImage:art)}
+        return Image("Pet\(max(0,min(29,tier)))")
+    }
     @State private var bounce=false
     @Environment(\.accessibilityReduceMotion) private var reduced
     var body:some View {
         ZStack {
             Ellipse().fill(Color.black.opacity(0.26)).frame(width:size*0.68,height:size*0.13).blur(radius:1).offset(y:size*0.42)
             ZStack {
-                Image("Pet\(max(0,min(29,tier)))").interpolation(.none).resizable().scaledToFit().frame(width:size,height:size)
+                petImage.interpolation(.none).resizable().scaledToFit().frame(width:size,height:size)
                 if let charm=gear["trinket"] {CottageTile(key:charm,size:size*0.37).offset(x:-size*0.28,y:-size*0.29)}
                 if let weapon=gear["weapon"] {CottageTile(key:weapon,size:size*0.57).rotationEffect(.degrees(13)).offset(x:size*0.41,y:size*0.07)}
             }
@@ -323,7 +328,7 @@ struct CottageScene:View {
                     }
                     CottageFriend(who:state.who,beat:store.reaction,size:w*0.262)
                         .playWithFriend(store,tap:tap).position(x:w*0.497,y:h*0.662).allowsHitTesting(!editable)
-                    EquippedFruit(tier:store.activeTier,gear:state.gear,size:w*0.142).position(x:w*0.625,y:h*0.795)
+                    EquippedFruit(grape:store.visibleGrape,tier:store.activeTier,gear:state.gear,size:w*0.142).position(x:w*0.625,y:h*0.795)
                         .allowsHitTesting(false)
                     if room.lighting=="night" {RadialGradient(colors:[.indigo.opacity(0.06),.black.opacity(0.56)],center:.center,startRadius:8,endRadius:w*0.64).allowsHitTesting(false)}
                     if room.lighting=="dusk" {LinearGradient(colors:[.orange.opacity(0.18),.purple.opacity(0.21)],startPoint:.topLeading,endPoint:.bottomTrailing).allowsHitTesting(false)}
