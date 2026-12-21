@@ -276,7 +276,13 @@ struct StudioOutput:FileDocument,Identifiable {
         guard let bytes=configuration.file.regularFileContents else {throw StudioIssue.invalid}
         self.init(bytes,"Calix",configuration.contentType)
     }
-    func fileWrapper(configuration:WriteConfiguration) throws -> FileWrapper {FileWrapper(regularFileWithContents:bytes)}
+    func fileWrapper(configuration:WriteConfiguration) throws -> FileWrapper {
+        let file=FileWrapper(regularFileWithContents:bytes)
+        let ext=type.preferredFilenameExtension ?? "data"
+        let title=name.replacingOccurrences(of:"/",with:"-").replacingOccurrences(of:":",with:"-")
+        file.preferredFilename=title.lowercased().hasSuffix("."+ext) ? title:title+"."+ext
+        return file
+    }
 }
 
 struct StudioSource {

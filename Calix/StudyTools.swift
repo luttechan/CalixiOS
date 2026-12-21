@@ -177,10 +177,6 @@ struct PaperDesk:View {
     @State private var author = ""
     @State private var note = ""
     @State private var previous:DeskRow = [:]
-    @State private var importer = false
-    @State private var document:PDFDocument?
-    @State private var showing = false
-    @State private var error = ""
     private var papers:[DeskRow] {
         let local = library.desk.items("research")
         let ids = Set(local.map{$0.field("id")})
@@ -197,8 +193,7 @@ struct PaperDesk:View {
             DeskBanner(symbol:"books.vertical",title:"\(papers.count)건",detail:"논문과 연구 노트")
             Section {
                 Button {open([:])} label:{ Label("논문 등록",systemImage:"plus") }
-                Button {importer=true} label:{Label("기기에서 PDF 열기",systemImage:"doc.richtext")}
-                if !error.isEmpty {Text(error).foregroundStyle(.red)}
+                NavigationLink {InterpreterDesk(library:library)} label:{Label("Calix Interpreter",systemImage:"doc.richtext")}
             }
             ForEach(papers,id:\.self){ row in
                 Button {open(row)} label:{
@@ -216,6 +211,7 @@ struct PaperDesk:View {
                 Form {
                     TextField("제목",text:$title,axis:.vertical)
                     TextField("저자",text:$author)
+                    if !previous.field("id").isEmpty {NavigationLink("원문 PDF") {InterpreterDesk(library:library,paperID:previous.field("id"))}}
                     if !previous.field("doi").isEmpty {Text(previous.field("doi")).textSelection(.enabled)}
                     Section("연구 노트"){ TextEditor(text:$note).frame(minHeight:150) }
                     ForEach(["method","finding","limits","quote","question"],id:\.self) { key in
@@ -237,30 +233,7 @@ struct PaperDesk:View {
                 }
             }
         }
-        .fileImporter(isPresented:$importer,allowedContentTypes:[.pdf]){ result in
-            do {
-                let url = try result.get()
-                let access = url.startAccessingSecurityScopedResource()
-                defer {if access {url.stopAccessingSecurityScopedResource()}}
-                guard let pdf = PDFDocument(data:try Data(contentsOf:url,options:.mappedIfSafe)), !pdf.isLocked, pdf.pageCount>0 else { throw AuroraLinkError.response }
-                document = pdf;showing=true;error=""
-            } catch {self.error="PDF를 열지 못했습니다."}
-        }
-        .sheet(isPresented:$showing,onDismiss:{document=nil}) {
-            NavigationStack {
-                if let document { PaperViewer(document:document).toolbar{Button("닫기"){showing=false}} }
-            }
-        }
     }
-}
-private struct PaperViewer:UIViewRepresentable {
-    let document:PDFDocument
-    func makeUIView(context:Context) -> PDFView {
-        let view = PDFView()
-        view.document = document; view.autoScales = true;view.displayMode = .singlePageContinuous
-        return view
-    }
-    func updateUIView(_ view:PDFView,context:Context){}
 }
 
 struct OrchardDesk:View {

@@ -7,6 +7,7 @@ struct CalixApp: App {
     private struct PairRoute: Identifiable {
         let id = UUID()
         let code: String
+        var document: URL? = nil
     }
     @State private var library = CalixLibrary()
     @State private var pair: PairRoute?
@@ -20,13 +21,16 @@ struct CalixApp: App {
                 .dynamicTypeSize(CalixScreenshot.page == "deadlines-large" ? .accessibility2 : .large)
                 #endif
                 .onOpenURL { url in
-                    guard !library.locked, !library.unavailable, library.data.preferences.hasSchoolProfile,
+                    guard !library.locked,!library.unavailable,library.data.preferences.hasSchoolProfile else {return}
+                    if url.isFileURL,url.pathExtension.lowercased()=="pdf" {pair=PairRoute(code:"",document:url);return}
+                    guard
                           ((url.scheme == "calix-vesper" && url.host == "open" && ["/planner","/calendar","/study"].contains(url.path)) || (try? AuroraPairing(url.absoluteString)) != nil) else { return }
                     pair = PairRoute(code: url.absoluteString)
                 }
                 .sheet(item: $pair) { route in
                     NavigationStack {
                         Group {
+                            if let url=route.document {InterpreterDesk(library:library,initialURL:url)} else {
                             switch URL(string:route.code)?.host == "open" ? URL(string:route.code)?.path ?? "" : "" {
                             case "/planner": StudyDesk(library:library)
                             case "/calendar": CalixCalendar(library:library)
@@ -34,6 +38,7 @@ struct CalixApp: App {
                                 if library.desk.examStart != nil { ExamDesk(library:library) }
                                 else { CalixStudy(library:library) }
                             default: AuroraLinkView(library: library, initialCode: route.code)
+                            }
                             }
                         }
                             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("닫기") { pair = nil } } }
@@ -460,7 +465,7 @@ enum CalixScreenshot {
         case "deadlines", "deadlines-light", "deadlines-large": 1
         case "calendar": 2
         case "courses": 3
-        case "more", "aurora-link", "timetable", "checklist", "grades", "study", "settings", "syncing", "attendance", "journal", "secret", "desk", "trends", "exam", "papers", "orchard", "cloud": 4
+        case "more", "aurora-link", "timetable", "checklist", "grades", "study", "settings", "syncing", "attendance", "journal", "secret", "desk", "trends", "exam", "papers", "interpreter", "editor", "review", "pdfindex", "orchard", "cloud": 4
         default: 0
         }
     }

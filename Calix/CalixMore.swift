@@ -22,6 +22,7 @@ struct CalixMore: View {
         case "trends": StudyTrends(library: library)
         case "exam": ExamDesk(library: library)
         case "papers": PaperDesk(library: library)
+        case "interpreter", "editor", "review", "pdfindex": InterpreterDesk(library:library)
         case "orchard": OrchardDesk(library: library)
         case "cloud": MobileCloudView(library: library)
         case "study": CalixStudy(library: library)
@@ -57,6 +58,7 @@ struct CalixMore: View {
                 destination("실전 모의고사", "timer.square") { ExamDesk(library: library) }
                 Divider().padding(.leading, 55)
                 destination("연구실", "books.vertical") { PaperDesk(library: library) }
+                destination("Calix Interpreter", "doc.richtext") { InterpreterDesk(library:library) }
                 Divider().padding(.leading, 55)
                 destination("별빛 과수원", "leaf") { OrchardDesk(library: library) }
             }
