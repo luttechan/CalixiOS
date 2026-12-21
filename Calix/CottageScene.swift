@@ -100,11 +100,12 @@ private struct PaperRoom:UIViewRepresentable {
     @MainActor final class Coordinator:NSObject,WKNavigationDelegate {
         var host:PaperRoom
         var rendered:FrameModel?
+        var requestID=0
         var loaded=false
         var retried=false
         init(_ host:PaperRoom){self.host=host}
         func load(_ v:WKWebView) {
-            loaded=false;rendered=nil
+            requestID+=1;loaded=false;rendered=nil
             if let root=CottageCatalogue.directory {
                 v.loadFileURL(root.appendingPathComponent("Scene/index.html"),allowingReadAccessTo:root)
             }
@@ -113,14 +114,28 @@ private struct PaperRoom:UIViewRepresentable {
             guard loaded,rendered != host.drawing,let bytes=try? JSONEncoder().encode(host.drawing),
                   let model=try? JSONSerialization.jsonObject(with:bytes) else{return}
             rendered=host.drawing
-            view.callAsyncJavaScript("window.displayRoom(model); await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))); return true",
+            requestID+=1
+            let ticket=requestID
+            view.callAsyncJavaScript("return await window.displayRoom(model)",
                 arguments:["model":model],in:nil,in:.page){[weak self] result in
-                if case .success=result {self?.host.visible=true}
-                else {self?.rendered=nil}
+                guard let self,self.requestID==ticket else{return}
+                guard case .success(let ready)=result,ready as? Bool==true else{
+                    self.rendered=nil
+                    self.host.visible=false
+                    return
+                }
+                self.host.visible=true
+                #if DEBUG
+                if CalixScreenshot.page=="cottage" {
+                    let flag=URL.documentsDirectory.appendingPathComponent("calix-room.txt")
+                    try? Data("READY".utf8).write(to:flag,options:.atomic)
+                }
+                #endif
             }
         }
         func webView(_ webView:WKWebView,didFinish navigation:WKNavigation!) {loaded=true;render(webView)}
         func webViewWebContentProcessDidTerminate(_ webView:WKWebView){
+            requestID+=1
             host.visible=false
             if !retried {retried=true;load(webView)}
         }
