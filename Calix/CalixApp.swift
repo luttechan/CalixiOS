@@ -68,6 +68,7 @@ enum CalixScreenshot {
         do {
             try StudioChecks.test()
             try CottageChecks.test()
+            try ExamChecks.test()
             let snapshot = try CanvasSnapshot.decode(fixture)
             var data = CalixData()
             data.preferences.mainTerm = "검증 학기"
@@ -466,7 +467,7 @@ enum CalixScreenshot {
         case "deadlines", "deadlines-light", "deadlines-large": 1
         case "calendar": 2
         case "courses": 3
-        case "more", "aurora-link", "timetable", "checklist", "grades", "study", "settings", "syncing", "attendance", "journal", "secret", "desk", "trends", "exam", "papers", "interpreter", "editor", "review", "pdfindex", "orchard", "cloud", "cottage", "garden", "atelier", "interior", "loot", "cottage-map", "craft", "forge", "souvenir", "assistant-choice", "cocoa": 4
+        case "more", "aurora-link", "timetable", "checklist", "grades", "study", "settings", "syncing", "attendance", "journal", "secret", "desk", "trends", "exam", "papers", "interpreter", "editor", "review", "pdfindex", "orchard", "cloud", "cottage", "garden", "atelier", "interior", "loot", "cottage-map", "craft", "forge", "souvenir", "assistant-choice", "cocoa", "paper-setup", "sitting", "omr": 4
         default: 0
         }
     }

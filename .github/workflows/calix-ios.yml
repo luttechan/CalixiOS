@@ -92,7 +92,7 @@ jobs:
           grep -Fx 'PASS' "$data/Documents/calix-wire.txt"
           xcrun simctl status_bar "$device" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState unplugged --batteryLevel 100 || true
           index=0
-          for page in assistant-choice cocoa editor settings; do
+          for page in exam paper-setup sitting omr; do
             index=$((index + 1))
             xcrun simctl terminate "$device" "$bundle_id" || true
             xcrun simctl launch "$device" "$bundle_id" -calix-screenshot "$page"

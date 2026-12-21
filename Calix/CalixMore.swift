@@ -20,7 +20,7 @@ struct CalixMore: View {
         case "secret": CalixDiary(library: library, secret: true)
         case "desk": StudyDesk(library: library)
         case "trends": StudyTrends(library: library)
-        case "exam": ExamDesk(library: library)
+        case "exam","paper-setup","sitting","omr": ExamDesk(library: library)
         case "papers": PaperDesk(library: library)
         case "interpreter", "editor", "review", "pdfindex": InterpreterDesk(library:library)
         case "assistant-choice":AssistantChoice(library:library)

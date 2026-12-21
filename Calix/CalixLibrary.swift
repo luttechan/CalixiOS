@@ -520,7 +520,7 @@ extension CalixLibrary {
             summary["tasks"] = data.tasks.filter{!$0.done && $0.due.map(calendar.isDateInToday)==true}.count +
                 desk.items("block").filter{!$0.yes("done") && $0.field("day")==deskDate(.now)}.count
             summary["events"] = data.events.filter{!$0.done && $0.due.map(calendar.isDateInToday)==true}.count
-            if let start = desk.examStart {summary["end"] = Int(start.timeIntervalSince1970)+desk.examDuration}
+            if let end=desk.sitting?.end(.now) {summary["end"] = Int(end.timeIntervalSince1970)}
             else if let end = data.focus?.endsAt {summary["end"] = Int(end.timeIntervalSince1970)}
         }
         guard let bytes = try? JSONSerialization.data(withJSONObject:summary,options:.sortedKeys),
@@ -540,11 +540,7 @@ extension CalixLibrary {
             center.removePendingNotificationRequests(withIdentifiers:old.map(\.identifier).filter{$0.hasPrefix(prefix)})
             guard data.preferences.studyAlerts == true else {return}
             var queue:[(Date,String,String)] = []
-            if let start = desk.examStart {
-                let end = start.addingTimeInterval(Double(desk.examDuration))
-                queue.append((end,"exam","시험 종료"))
-                if desk.examDuration > 600 {queue.append((end.addingTimeInterval(-300),"warning","시험 종료 5분 전"))}
-            }
+            if let session=desk.sitting {queue.append(contentsOf:session.timeline(.now))}
             let fmt = DateFormatter()
             fmt.locale = Locale(identifier:"en_US_POSIX")
             fmt.dateFormat = "yyyy-MM-dd HH:mm"
@@ -557,7 +553,7 @@ extension CalixLibrary {
                 guard !Task.isCancelled else {return}
                 let content = UNMutableNotificationContent()
                 content.title = title
-                if data.preferences.notifySound {content.sound = .default}
+                if data.preferences.notifySound && !(key.hasPrefix("exam-") && desk.sitting?.muted==true) {content.sound = .default}
                 let trigger = UNTimeIntervalNotificationTrigger(timeInterval:max(1,date.timeIntervalSinceNow),repeats:false)
                 try? await center.add(UNNotificationRequest(identifier:prefix+key,content:content,trigger:trigger))
             }
