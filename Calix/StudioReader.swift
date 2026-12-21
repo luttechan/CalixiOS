@@ -344,6 +344,9 @@ struct StudioReader:View {
                 panel(choice).tint(.indigo).navigationTitle(choice.rawValue).navigationBarTitleDisplayMode(.inline)
                     .toolbar{ToolbarItem(placement:.cancellationAction){ if choice != .tools && choice != .print && choice != .ocr { Button("닫기"){session.openPanel=nil} } }}
             }.presentationDragIndicator(.visible)
+            #if DEBUG
+            .onAppear { CalixScreenshot.ready("document") }
+            #endif
         }
     }
     @ViewBuilder private func panel(_ choice:ReaderSession.Panel)->some View {

@@ -47,10 +47,15 @@ struct CalixApp: App {
                 .task {
                     #if DEBUG
                     if ProcessInfo.processInfo.arguments.contains("-calix-smoke") { try? MobileExchange.testFixture(); await CalixScreenshot.runSmokeCheck() }
+                    if phase == .active { CalixScreenshot.ready("active") }
+                    CalixScreenshot.ready("root")
                     await CalixScreenshot.runWireCheck()
                     #endif
                 }
                 .onChange(of: phase) { _, newPhase in
+                    #if DEBUG
+                    if newPhase == .active { CalixScreenshot.ready("active") }
+                    #endif
                     if newPhase == .background { library.backgrounded(); pair = nil }
                     if newPhase == .active { library.finishFocusIfNeeded(); library.publishWidget(); library.scheduleStudyAlerts() }
                 }
@@ -467,6 +472,25 @@ enum CalixScreenshot {
             report = String(describing: error)
         }
         try? report.write(to: URL.documentsDirectory.appendingPathComponent("calix-wire.txt"), atomically: true, encoding: .utf8)
+    }
+
+    // Capture starts only after the correct foreground scene and the actual destination are visible.
+    static func ready(_ stage: String) {
+        guard let page else { return }
+        let expected: String
+        switch page {
+        case "scholar", "plans": expected = "academic"
+        case "editor", "pdfindex", "review", "ocr", "export": expected = "document"
+        case "garden", "cocoa": expected = "orchard"
+        case "assistant-choice": expected = "companion"
+        case "closet", "medals", "vista", "atelier", "interior", "loot", "cottage-map", "craft", "forge", "souvenir":
+            expected = "room-panel"
+        default: expected = "root"
+        }
+        guard stage == "active" || stage == expected else { return }
+        let name = stage == "active" ? "calix-active.txt" : "calix-screen.txt"
+        let marker = URL.documentsDirectory.appendingPathComponent(name)
+        try? page.write(to: marker, atomically: true, encoding: .utf8)
     }
 
     static var page: String? {

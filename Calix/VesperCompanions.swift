@@ -62,6 +62,13 @@ struct VesperCompanions: View {
         .studySurface()
         .navigationTitle("어시스턴트")
         .navigationBarTitleDisplayMode(.inline)
+        #if DEBUG
+        .onAppear {
+            if onPhone && library.desk.iPhoneCompanion == "gana" {
+                CalixScreenshot.ready("companion")
+            }
+        }
+        #endif
     }
 
     private func choice(_ id: String, title: LocalizedStringKey, landscape: String) -> some View {

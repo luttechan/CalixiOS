@@ -110,6 +110,14 @@ jobs:
             index=$((index + 1))
             xcrun simctl terminate "$device" "$bundle_id" || true
             xcrun simctl launch "$device" "$bundle_id" -calix-screenshot "$page"
+            for flag in active screen; do
+              signal="$data/Documents/calix-$flag.txt"
+              for attempt in {1..140}; do
+                if [ -f "$signal" ] && grep -Fxq "$page" "$signal"; then break; fi
+                sleep 0.25
+              done
+              grep -Fxq "$page" "$signal" || { echo "::error::Screenshot $page missing $flag"; exit 1; }
+            done
             if [ "$page" = cottage ]; then
               for attempt in {1..20}; do
                 test ! -s "$data/Documents/calix-room.txt" || break
@@ -117,7 +125,10 @@ jobs:
               done
               grep -Fx 'READY' "$data/Documents/calix-room.txt"
             fi
-            sleep 2
+            case "$page" in
+              plans|scholar|interior|atelier|lab-map|lab-note|deadlines-large|scan|paper-setup|omr) sleep 3 ;;
+              *) sleep 2 ;;
+            esac
             number=$(printf '%02d' "$index")
             png="$RUNNER_TEMP/calix-artifacts/$number-$page.png"
             xcrun simctl io "$device" screenshot "$png"

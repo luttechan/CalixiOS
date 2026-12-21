@@ -116,6 +116,9 @@ struct CottageHome:View {
                     .toolbar{ToolbarItem(placement:.cancellationAction){Button("닫기"){page=nil}}}
                     .alert("소꿉집",isPresented:problem){Button("확인",role:.cancel){}}message:{Text(store.issue)}
             }.presentationDragIndicator(.visible)
+            #if DEBUG
+            .onAppear { CalixScreenshot.ready("room-panel") }
+            #endif
         }
         .sheet(isPresented:$nameSheet) {nameEditor}
         .alert("소꿉집",isPresented:problem){Button("확인",role:.cancel){}}message:{Text(store.issue)}
@@ -134,6 +137,9 @@ struct CottageHome:View {
             store.refresh();seen=true
             #if DEBUG
             if let name=CalixScreenshot.page {
+                if name=="garden" || (name=="cocoa" && state.who=="gana" && store.local) {
+                    CalixScreenshot.ready("orchard")
+                }
                 try? await Task.sleep(for:.milliseconds(400))
                 page=["closet":.closet,"medals":.closet,"vista":.vista,"atelier":.wardrobe,"cottage-map":.map,"loot":.chest,"interior":.plans,"forge":.stars,"craft":.craft,"souvenir":.memory][name]
             }

@@ -55,7 +55,13 @@ private struct AcademicWeb:UIViewRepresentable{
                     for _ in 0..<80 {
                         guard let webView,self.account.active===webView else{return}
                         let ready=try await webView.evaluateJavaScript("!!document.getElementById('root')?.querySelector('.ep-page,.scholar-sheet')")
-                        if (ready as? Bool)==true {self.account.loading=false;return}
+                        if (ready as? Bool)==true {
+                            self.account.loading=false
+                            #if DEBUG
+                            CalixScreenshot.ready("academic")
+                            #endif
+                            return
+                        }
                         try await Task.sleep(for:.milliseconds(120))
                     }
                     self.account.reason="화면을 불러오지 못했습니다."
