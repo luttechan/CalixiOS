@@ -43,6 +43,17 @@ struct CalixMore: View {
                 Divider().padding(.leading, 55)
                 destination("학교 동기화", "arrow.triangle.2.circlepath") { CalixCanvas(library: library) }
             }
+            group("학습 도구") {
+                destination("플래너", "book.pages") { StudyDesk(library: library) }
+                Divider().padding(.leading, 55)
+                destination("학습 통계", "chart.bar.xaxis") { StudyTrends(library: library) }
+                Divider().padding(.leading, 55)
+                destination("실전 모의고사", "timer.square") { ExamDesk(library: library) }
+                Divider().padding(.leading, 55)
+                destination("연구실", "books.vertical") { PaperDesk(library: library) }
+                Divider().padding(.leading, 55)
+                destination("별빛 과수원", "leaf") { OrchardDesk(library: library) }
+            }
             group("기록") {
                 destination("집중 타이머", "timer") { CalixStudy(library: library) }
                 Divider().padding(.leading, 55)
@@ -51,6 +62,8 @@ struct CalixMore: View {
                 destination("비밀 일기", "lock.doc") { CalixDiary(library: library, secret: true) }
             }
             group("Calix") {
+                destination("CalixCloud", "icloud") { MobileCloudView(library: library) }
+                Divider().padding(.leading, 55)
                 destination("Aurora 연동", "laptopcomputer.and.iphone") { AuroraLinkView(library: library) }
                 Divider().padding(.leading, 55)
                 destination("설정", "gearshape") { CalixSettings(library: library) }

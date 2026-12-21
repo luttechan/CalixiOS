@@ -303,7 +303,7 @@ enum AuroraWorkspace {
         return rows
     }
 
-    static func offer(_ data: CalixData, _ link: AuroraLinkState, receipt: String, name: String, extended: Bool = true) -> AuroraOffer {
+    static func offer(_ data: CalixData, _ link: AuroraLinkState, receipt: String, name: String, extended: Bool = true, includeMedia: Bool = true) -> AuroraOffer {
         var local = collect(data, link)
         if !extended { local["task"] = local["task"]?.filter { $0.value.string("source").isEmpty } }
         var changes: [String: [String: AuroraOffer.Change]] = [:]
@@ -324,7 +324,7 @@ enum AuroraWorkspace {
                                              options: .regularExpression) != nil else { return nil }
             let due = item.due.map(AuroraCodec.schoolStamp)
             return .init(id: item.id, title: String(item.title.prefix(500)), course: String(item.course.prefix(200)),
-                         due: due, url: item.url?.absoluteString, status: item.syncStatus,
+                         due: due, url: includeMedia ? item.url?.absoluteString : nil, status: item.syncStatus,
                          done: item.done && item.manualCompletion == nil && item.syncStatus != "unverified",
                          completionKnown: item.manualCompletion == nil && item.syncStatus != "unverified" && (item.completionKnown ?? item.done))
         }
@@ -334,7 +334,7 @@ enum AuroraWorkspace {
             if let due = deadlines[row.id] { result[row.id] = AuroraCodec.schoolStamp(due) }
         }
         var photo: AuroraOffer.Nickname?
-        if extended, CalixAvatar.digest(data.avatar) != (link.avatarAnchor?.vesper ?? "") {
+        if includeMedia, extended, CalixAvatar.digest(data.avatar) != (link.avatarAnchor?.vesper ?? "") {
             if let bytes = data.avatar, let wire = CalixAvatar.wirePNG(bytes) {
                 photo = .init(value: wire, base: link.avatarAnchor?.aurora)
             } else if data.avatar == nil {
@@ -342,13 +342,13 @@ enum AuroraWorkspace {
             }
         }
         return AuroraOffer(receipt: receipt, name: name, changes: changes,
-                           avatarVersion: extended ? 1 : nil, avatar: photo, schoolOwner: owner,
+                           avatarVersion: extended && includeMedia ? 1 : nil, avatar: photo, schoolOwner: owner,
                            nickname: edited ? .init(value: nickname, base: link.nickname?.aurora) : nil,
                            school: school, schoolRevision: extended ? 1 : nil, schoolDueBases: extended ? bases : nil)
     }
 
     static func apply(_ snapshot: AuroraSnapshot, baseline: Entries, baselineNickname: String? = nil, extended: Bool = true,
-                      baselineAvatar: String? = nil, baselineTerm: String? = nil, baselineSchool: [String: CalixEvent]? = nil,
+                      baselineAvatar: String? = nil, baselineTerm: String? = nil, baselineSchool: [String: CalixEvent]? = nil, cloud: Bool = false,
                       data: inout CalixData, link: inout AuroraLinkState) {
         let before = collect(data, link)
         var conflicts = Set(snapshot.conflicts)
@@ -370,7 +370,7 @@ enum AuroraWorkspace {
                 conflicts.insert("profile/avatar")
             }
         }
-        if let nickname = snapshot.nickname, !conflicts.contains("profile/nickname") {
+        if let nickname = snapshot.nickname, (!cloud || data.preferences.nickname.isEmpty || data.preferences.nickname == link.nickname?.vesper), !conflicts.contains("profile/nickname") {
             if let baselineNickname, data.preferences.nickname != baselineNickname {
                 conflicts.insert("profile/nickname")
             } else {
@@ -391,6 +391,17 @@ enum AuroraWorkspace {
                 let original = baseline[kind]?[id].map(AuroraCodec.fingerprint)
                 let actual = before[kind]?[id].map(AuroraCodec.fingerprint)
                 guard original == actual else { conflicts.insert(key); continue }
+                if cloud {
+                    // Do not overwrite a local change awaiting the desktop's acknowledgement.
+                    if let anchor = anchors[id], actual != anchor.local {
+                        if let value = rows[id]?.value, actual == AuroraCodec.fingerprint(value) {
+                            link.anchors[kind]?[id] = .init(revision: rows[id]!.revision, local: anchor.local)
+                        } else { conflicts.insert(key); continue }
+                    } else if anchors[id] == nil, let actual, let row = rows[id],
+                              actual != AuroraCodec.fingerprint(row.value) {
+                        conflicts.insert(key); continue
+                    }
+                }
                 let source = rows[id]?.value.string("source") ?? ""
                 let currentTask = kind == "task" && !source.isEmpty ? data.tasks.first { $0.sourceID == source } : nil
                 let termName = kind == "timetableTerm" ? rows[id]?.value.string("title") : nil

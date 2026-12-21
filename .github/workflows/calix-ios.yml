@@ -2,7 +2,7 @@ name: Calix Vesper simulator
 
 on:
   push:
-    branches: [main, codex/vesper, codex/vesper-next]
+    branches: [main, codex/vesper, codex/vesper-next, codex/vesper-cloud-study]
   pull_request:
     branches: [main]
   workflow_dispatch:

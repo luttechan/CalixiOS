@@ -253,6 +253,7 @@ struct CalixData: Codable {
     var canvasDeadlineRevision: Int?
     var canvasCourses: [String: CanvasCourse]?
     var lastSync: Date?
+    var studyDesk: StudyDeskData?
     var auroraLink: AuroraLinkState?
     var auroraSchoolOwner: String?
     var auroraSchoolEvents: [String]?

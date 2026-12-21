@@ -172,7 +172,7 @@ struct AuroraLinkView: View {
     }
 }
 
-private struct AuroraScanner: UIViewControllerRepresentable {
+struct AuroraScanner: UIViewControllerRepresentable {
     var completion: (String?) -> Void
 
     func makeUIViewController(context: Context) -> Camera {
