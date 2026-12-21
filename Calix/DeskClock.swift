@@ -28,8 +28,11 @@ struct DeskClock:View{
         }else if code=="night"{
             Canvas{ctx,size in
                 for i in 0..<43{
-                    let spot=CGPoint(x:Double((47*i*i+41*i)%113)*size.width/113,y:Double((7*i*i+29*i)%97)*size.height/97)
-                    let radius=i%7==0 ? 2.0:1.0
+                    let x = (i * (47 * i + 41)) % 113
+                    let y = (i * (7 * i + 29)) % 97
+                    let spot = CGPoint(x: CGFloat(x) * size.width / 113,
+                                       y: CGFloat(y) * size.height / 97)
+                    let radius: CGFloat = i.isMultiple(of: 7) ? 2 : 1
                     ctx.fill(Path(ellipseIn:CGRect(origin:spot,size:CGSize(width:radius,height:radius))),with:.color(.white.opacity(0.45)))
                 }
                 var ring=ctx
@@ -42,9 +45,10 @@ struct DeskClock:View{
                 for row in 0..<10{
                     var line=Path()
                     for i in 0...60{
-                        let v=Double(i)/60
-                        let y=size.height*0.76+Double(row)*5+sin(6.28*v+Double(row)*0.19)*11
-                        let p=CGPoint(x:size.width*v,y:y)
+                        let v = CGFloat(i) / 60
+                        let base = size.height * 0.76 + CGFloat(row) * 5
+                        let wave = sin(6.28 * v + CGFloat(row) * 0.19)
+                        let p = CGPoint(x: size.width * v, y: base + wave * 11)
                         if i==0 {line.move(to:p)} else {line.addLine(to:p)}
                     }
                     ctx.stroke(line,with:.color(.white.opacity(0.16)),lineWidth:0.8)
