@@ -182,7 +182,7 @@ struct CalixPreferences: Codable {
     var department: String?
     var studentNumber: String?
     var homeMessage = "오늘의 학습 일정"
-    var theme = CalixTheme.aurora
+    var theme = CalixTheme.vesper
     var language: String?
     var lockOnBackground = false
     var lockTimetable = false
@@ -366,7 +366,7 @@ final class CalixLibrary {
     func startFocus(seconds: Int?) {
         guard desk.examStart == nil, data.focus == nil else {issue = "진행 중인 학습을 먼저 종료하세요.";return}
         let focus = CalixFocus(seconds: seconds)
-        guard update({ $0.focus = focus }), let seconds else { return }
+        guard update({ $0.focus = focus }), seconds != nil else { return }
         let sound = data.preferences.notifySound
         Task {
             let center = UNUserNotificationCenter.current()

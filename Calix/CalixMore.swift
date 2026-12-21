@@ -339,6 +339,10 @@ struct CalixStudy: View {
                     timerPanel(seconds: remaining, progress: progress)
                         .onChange(of: context.date, initial: true) { _, now in library.finishFocusIfNeeded(now) }
                 }
+            } else if library.desk.examStart != nil {
+                NavigationLink { ExamDesk(library: library) } label: {
+                    DeskBanner(symbol:"timer", title:"모의고사 진행 중", detail:library.desk.examTitle)
+                }.buttonStyle(.plain)
             } else {
                 timerPanel(seconds: minutes * 60, progress: nil)
             }
@@ -548,7 +552,7 @@ private struct CalixSettings: View {
         message: { Text("Lutein Studio") }
     }
 
-    private var notificationSection: some View {
+    @ViewBuilder private var notificationSection: some View {
         Section("위젯") {
             Toggle("오늘의 학습 요약",isOn:optionalSetting(\.widgetSummary, default:false)).disabled(library.data.preferences.lockOnBackground)
             if library.data.preferences.lockOnBackground { Text("앱 잠금 중에는 위젯 내용이 숨겨집니다.").font(.footnote).foregroundStyle(.secondary) }

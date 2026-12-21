@@ -275,7 +275,13 @@ struct OrchardDesk:View {
                 NavigationLink("CalixCloud") { MobileCloudView(library:library) }
             } else {
                 VStack(spacing:16) {
-                    Image(systemName:"leaf.fill").font(.system(size:60)).foregroundStyle(.mint)
+                    ZStack {
+                        Circle().fill(.mint.opacity(0.12)).frame(width:138,height:138)
+                        Circle().stroke(.mint.opacity(0.3),lineWidth:1).frame(width:126,height:126)
+                        Ellipse().fill(.black.opacity(0.25)).frame(width:68,height:9).offset(y:42)
+                        Image("Pet\(tier)").interpolation(.none).resizable().scaledToFit()
+                            .frame(width:120,height:96).accessibilityHidden(true)
+                    }
                     Text("Lv. \(tier+1)  \(names[tier])").font(.title2.bold())
                     if let next = Double(stats.field("next")),let current = Double(stats.field("current")), next>current {
                         let growth = Double(stats.field("stageGrowth")) ?? 0
@@ -283,10 +289,10 @@ struct OrchardDesk:View {
                         Text("다음 단계까지 \(Int(max(0,next-growth)))").font(.caption)
                     }
                 }.frame(maxWidth:.infinity).padding(24).foregroundStyle(.white)
-                    .background(LinearGradient(colors:[.indigo,.black],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:22))
+                    .background(LinearGradient(colors:[Color(red:0.09,green:0.21,blue:0.24),Color(red:0.07,green:0.08,blue:0.14),.black],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:22))
                     .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
                 Section("돌보기") {
-                    LabeledContent("먹이",value:"\(stats.number("balance"))개")
+                    LabeledContent("사용 가능",value:"\(max(0,stats.number("balance")-queued.filter{$0.field("action")=="feed"}.count)) P")
                     Button {reserve("feed")} label:{Label("먹이 주기",systemImage:"carrot")}
                         .disabled(queued.filter{$0.field("action")=="feed"}.count>=stats.number("balance"))
                     Button {reserve("pet")} label:{Label("쓰다듬기",systemImage:"heart")}

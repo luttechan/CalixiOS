@@ -473,7 +473,7 @@ enum CalixScreenshot {
         result.preferences.nickname = "Vesper Test"
         result.preferences.department = "컴퓨터공학과"
         result.preferences.studentNumber = "202600001"
-        result.preferences.theme = page == "deadlines-light" ? .glacier : page == "home-vesper" ? .vesper : .aurora
+        result.preferences.theme = page == "deadlines-light" ? .glacier : .vesper
         result.canvasID = "fixture"
         result.lastSync = now
         result.events = [
@@ -509,7 +509,7 @@ enum CalixScreenshot {
             CalixFocusRecord(id: UUID(), started: now.addingTimeInterval(-86400), seconds: 2400),
         ]
         var desk = StudyDeskData()
-        desk.records["rewards"] = .map(["earnedTier":.whole(3),"stageGrowth":.whole(30),"next":.whole(80),"balance":.whole(46),"pets_left":.whole(3)])
+        desk.records["rewards"] = .map(["earnedTier":.whole(3),"current":.whole(0),"paidBalance":.whole(46),"streak":.whole(5),"stageGrowth":.whole(30),"next":.whole(80),"balance":.whole(46),"pets_left":.whole(3)])
         desk.records["planner"] = .map(["block":.list([.map(["id":.text("b1"),"title":.text("발표 자료 정리"),"day":.text(deskDate(now)),"at":.text("14:00"),"duration":.whole(40),"subject":.text("기업가정신")])])])
         desk.records["research"] = .list([.map(["id":.text("p1"),"title":.text("기억과 학습의 간격 효과"),"author":.text("김하늘")])])
         result.studyDesk = desk
