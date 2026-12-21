@@ -405,7 +405,12 @@ struct CalixTimetable: View {
                         }
                     }
                 }
-                .toolbar { Button { editing = CalixLesson(term: selected, weekday: day) } label: { Label("수업 추가", systemImage: "plus") } }
+                .toolbar {
+                    ToolbarItemGroup(placement:.topBarTrailing){
+                        NavigationLink{AcademicDesk(library:library,mode:.plans,term:selected){term=$0}}label:{Label("수강신청 계획표",systemImage:"calendar.badge.plus")}
+                        Button { editing = CalixLesson(term: selected, weekday: day) } label: { Label("수업 추가", systemImage: "plus") }
+                    }
+                }
             }
         }
         .navigationTitle("시간표")
@@ -893,7 +898,7 @@ struct CalixGrades: View {
 
 private let gradeMarks = ["A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D", "D-", "F", "P", "NP"]
 
-private func gradePoints(_ mark: String, scale: Double) -> Double? {
+func gradePoints(_ mark: String, scale: Double) -> Double? {
     guard let index = gradeMarks.firstIndex(of: mark), index < 13 else { return nil }
     switch scale {
     case 4.5: return [4.5, 4, 4, 3.5, 3, 3, 2.5, 2, 2, 1.5, 1, 1, 0][index]

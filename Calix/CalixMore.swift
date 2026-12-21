@@ -21,6 +21,8 @@ struct CalixMore: View {
         case "desk": StudyDesk(library: library)
         case "trends": StudyTrends(library: library)
         case "exam","paper-setup","sitting","omr": ExamDesk(library: library)
+        case "plans":AcademicDesk(library:library,mode:.plans)
+        case "scholar":AcademicDesk(library:library,mode:.scholar)
         case "papers","lab-map","lab-note": PaperDesk(library: library)
         case "interpreter", "editor", "review", "pdfindex": InterpreterDesk(library:library)
         case "assistant-choice":AssistantChoice(library:library)
@@ -42,6 +44,8 @@ struct CalixMore: View {
             group("학습") {
                 destination("시간표", "rectangle.split.3x3") { CalixTimetable(library: library) }
                 Divider().padding(.leading, 55)
+                destination("수강신청 계획표", "rectangle.grid.3x2") { AcademicDesk(library:library,mode:.plans) }
+                Divider().padding(.leading, 55)
                 destination("체크리스트", "checklist") { CalixChecklist(library: library) }
                 Divider().padding(.leading, 55)
                 destination("학점 계산기", "graduationcap") { CalixGrades(library: library) }
@@ -59,10 +63,17 @@ struct CalixMore: View {
                 Divider().padding(.leading, 55)
                 destination("실전 모의고사", "timer.square") { ExamDesk(library: library) }
                 Divider().padding(.leading, 55)
+            }
+            group("연구") {
                 destination("연구실", "books.vertical") { PaperDesk(library: library) }
-                destination("Calix Interpreter", "doc.richtext") { InterpreterDesk(library:library) }
                 Divider().padding(.leading, 55)
+                destination("Calix Scholar", "function") {AcademicDesk(library:library,mode:.scholar)}
+                Divider().padding(.leading, 55)
+                destination("Calix Interpreter", "doc.richtext") { InterpreterDesk(library:library) }
+            }
+            group("별빛 과수원") {
                 destination("별빛 과수원", "leaf") { CottageDesk(library:library,garden:true) }
+                Divider().padding(.leading, 55)
                 destination("소꿉집", "house") { CottageDesk(library:library) }
             }
             group("기록") {

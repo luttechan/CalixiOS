@@ -1,0 +1,57 @@
+:root {color-scheme:light dark;--surface:#fff;--ui-field:#eef0f5;--muted:#606779;--ink:#151820;--ui-panel:#fff;--ui-border:#d7dce2;--line:#dde1e9;--accent:#006b62;--accent-soft:#d6f6ed;--primary:#0e6d61;--btn:#fff;--bg:#f1f2f6}
+@media (prefers-color-scheme:dark){:root {--surface:#1c1c20;--ui-field:#292a30;--muted:#b6bac4;--ink:#f6f8ff;--ui-panel:#1c1c20;--ui-border:#393941;--line:#393941;--accent:#6ae0c3;--accent-soft:#13352f;--primary:#5ae6c8;--btn:#061410;--bg:#020203}}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.48 system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;-webkit-text-size-adjust:100%;word-break:keep-all;overflow-wrap:anywhere}
+#root{padding:15px 15px 52px}
+h2,h3,h4,p{margin:0}h2{font-size:18px}
+button,input,textarea,select{min-height:40px;font:inherit;max-width:100%;padding:8px 11px;border-radius:11px;border:1px solid var(--ui-border);color:var(--ink);background:var(--ui-field)}
+button{font-size:14px;display:inline-flex;align-items:center;gap:6px;justify-content:center;font-weight:590;touch-action:manipulation}button:active{opacity:.78}
+button.primary{background:var(--primary);border-color:transparent;color:var(--btn)}
+button:disabled{opacity:.45}.danger{color:#ee5654}
+button svg{flex-shrink:0}
+input,textarea,select{width:100%;font-size:16px;accent-color:var(--accent)}
+input[type="checkbox"],input[type="radio"]{width:20px;min-height:20px;margin:0}
+input:focus,button:focus-visible,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:1px}
+form,.field,form label:not(.ep-check){display:grid;gap:6px}
+label{font-size:14px;font-weight:570}
+form{gap:15px}
+.dialog-actions{display:flex;gap:9px;justify-content:flex-end;flex-wrap:wrap;position:sticky;bottom:-1px;padding:14px 0 10px;background:var(--surface);z-index:4}
+.glass,.ep-card{border:1px solid var(--line);background:var(--surface);border-radius:20px}
+dialog.modal{width:min(790px,calc(100% - 22px));max-width:none;max-height:94dvh;overflow:auto;overscroll-behavior:contain;border-radius:20px;background:var(--surface);border:1px solid var(--line);color:var(--ink);padding:0}
+dialog::backdrop{background:#050712a4;backdrop-filter:blur(4px)}
+body:has(dialog[open]){overflow:hidden}
+.sheet-bar{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:var(--surface);border-bottom:1px solid var(--line);font-size:18px;position:sticky;top:0;z-index:6}
+.sheet-bar button{width:36px;height:36px;min-height:36px;font-size:22px;border-radius:100%;border:0}
+.modal-body{padding:15px}
+.toast{position:fixed;bottom:22px;left:20px;right:20px;text-align:center;background:var(--ink);color:var(--surface);padding:13px 16px;border-radius:17px;z-index:10}
+.ep-variants button[aria-pressed="true"]{border-color:var(--accent)}
+@media(max-width:670px){
+#root .ep-page{gap:12px}
+#root .ep-card{padding:15px}
+#root .ep-variants{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+#root .ep-variants button{padding:11px;align-items:flex-start;flex-direction:column;gap:4px;position:relative}
+#root .ep-variants svg{position:absolute;right:7px;top:9px;width:15px}
+#root .ep-layout{grid-template-columns:minmax(0,1fr)}
+#root .page-heading .ep-inline{display:flex;flex-wrap:wrap}
+#root .page-heading button:first-child{display:none}
+#root .page-heading select{flex:1;min-width:128px}
+#root .ep-row{flex-wrap:wrap;gap:10px}
+.ep-card .ep-inline{flex-wrap:wrap}
+.ep-inline button{flex:0 1 auto}
+#root .ep-variants button strong{font-size:15px}
+#root .ep-pillset button{min-width:35px;min-height:35px}
+#root .ep-stamp{flex-shrink:0}
+.modal-body .ep-inline{flex-wrap:wrap}
+.modal-body .ep-row{flex-wrap:wrap}
+.modal-body .ep-inline select{max-width:100%}
+.modal input,.modal select,.modal textarea{font-size:16px}
+.modal-body > form > div{min-width:0}
+}
+dialog.modal.enroll-edit.bf-edit[open]{display:block;overflow:auto;padding-bottom:0}
+dialog.bf-edit .bf-wrap,dialog.bf-edit fieldset.bf-wrap,dialog.bf-edit .bf-wrap .bf-panel{height:auto;max-height:none;min-height:min-content;overflow:visible;flex:none}
+dialog.bf-edit .modal-body form,dialog.bf-edit .modal-body fieldset{margin:0;border:0;padding:0}
+.bf-edit .bf-panel .bf-start{height:150px}
+dialog.bf-edit .bf-line.bf-head{top:57px}
+dialog.bf-edit .dialog-actions{bottom:0}
+dialog.bf-edit .bf-compare,dialog.bf-edit .bf-scores{overflow:auto}
+dialog.bf-edit select{max-width:100%}

@@ -1,0 +1,48 @@
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body,#root{padding:0;margin:0;width:100%;height:100%;overflow:hidden;background:#050506;color-scheme:light dark;-webkit-text-size-adjust:100%}
+html .scholar-sheet{--font:system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif}
+html .scholar-sheet[data-theme="dark"]{--bg:#050506;--paper:#1c1c1f;--side-bg:#101014;--wash:#232329;--line:#39393f;--accent:#60dbc5;color-scheme:dark}
+html .scholar-sheet[data-theme="light"]{color-scheme:light}
+.app .titlebar>.brand,.app .titlebar>.back,.winctl{display:none!important}
+.titlebar .current-project{max-width:min(45vw,220px);padding:6px 9px}
+.app *:focus-visible{outline-offset:1px}
+@media(max-width:780px){
+html .app .titlebar{padding:0 10px;display:flex;gap:3px;height:49px;border-bottom:none}
+.titlebar .current-project{flex:1;min-width:90px}
+.titlebar .current-project span{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.titlebar .save-status:not([data-fail=true]){display:none}
+html .app .body{display:flex;flex-direction:column}
+.app .body .navrail{display:flex;flex-direction:row;border:0;border-bottom:1px solid var(--line);width:100%;height:auto;flex-shrink:0;overflow-x:auto;overflow-y:hidden;padding:6px 12px 10px;gap:6px;scrollbar-width:none}
+.app .navrail nav,.app .navrail nav:last-child{display:flex;flex-direction:row;gap:6px;flex:none;margin:0;padding:0;border:0}
+.app .navrail nav>button{display:flex;gap:6px;align-items:center;flex-direction:row;flex:none;width:auto;height:41px;padding:0 12px;border-radius:14px;background:var(--wash)}
+.app .navrail nav>button[aria-current]{background:var(--tint)}
+.app .navrail nav>button span{display:inline;font-size:13px;white-space:nowrap}
+.app .navrail nav>button small{display:none}
+.app .body main{flex:1;width:100%;height:auto;min-height:0;overflow-x:hidden;padding:0}
+.app .page{padding:16px 14px 82px}
+.page .page-top{flex-wrap:wrap;gap:8px;margin:0 0 8px}
+.page .page-top h1{font-size:23px}
+.app .tabs{display:flex;flex-wrap:nowrap;gap:16px;width:100%;overflow-x:auto;margin-bottom:16px;scrollbar-width:none}
+.app .tabs button{white-space:nowrap;flex:none;min-height:42px}
+.app .split,.app .grid-2,.app .grid-3,.app .columns,.app .tools-grid,.app .source,.app .chart-columns{grid-template-columns:minmax(0,1fr)!important}
+.app .panel,.app .plot{border-radius:17px;--pad:14px}
+.app .panel-head{flex-wrap:wrap}
+.app .btn{min-height:38px}
+.app .btn.icon{min-width:36px}
+.app input:not([type=checkbox]):not([type=radio]),.app select,.app textarea{font-size:16px}
+.app .metrics>div{padding:10px;min-width:120px}
+.app dialog{width:calc(100% - 18px);max-width:none;max-height:94dvh}
+.app dialog .dialog-content{padding:13px}
+.app dialog footer{flex-wrap:wrap}
+.app .plot,.app .panel,.app .stack,.app .split>*{max-width:100%;min-width:0}
+.app .katex-display,.app .table-wrap,.app .panel table{overflow-x:auto}
+.app .row{flex-wrap:wrap}
+.app svg{max-width:100%}
+.app .toast{max-width:94vw;overflow-wrap:anywhere}
+}
+@media(max-width:720px) {
+.titlebar .current-project{max-width:48vw!important}
+.page:has(.plot) .split .result:has(.plot){order:-1}
+.page .page-top p{display:none}
+.page .page-top{display:flex;align-items:center;justify-content:space-between}
+}

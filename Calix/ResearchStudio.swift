@@ -52,6 +52,7 @@ struct PaperDesk:View {
                 Section {
                     dashboard(list).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                     NavigationLink {InterpreterDesk(library:library)}label:{Label("Calix Interpreter",systemImage:"doc.richtext")}
+                    NavigationLink {AcademicDesk(library:library,mode:.scholar)}label:{Label("Calix Scholar",systemImage:"function")}
                     Button {lookup=true} label:{Label("arXiv 논문 검색",systemImage:"magnifyingglass")}
                 }
             }
