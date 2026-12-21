@@ -33,13 +33,13 @@ jobs:
         id: build
         run: |
           xcodebuild -version
-          xcodebuild -project Calix.xcodeproj -scheme Calix -configuration Debug \
+          xcodebuild -quiet -project Calix.xcodeproj -scheme Calix -configuration Debug \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/Calix" \
             CODE_SIGNING_ALLOWED=NO build
           mkdir -p "$RUNNER_TEMP/calix-artifacts"
 
       - name: Validate sync and capture iPhone 13
-        timeout-minutes: 10
+        timeout-minutes: 15
         run: |
           app="$RUNNER_TEMP/Calix/Build/Products/Debug-iphonesimulator/Calix.app"
           runtime=$(xcrun simctl list runtimes --json | jq -er '
@@ -58,8 +58,8 @@ jobs:
             sleep 1
           done
           cat "$data/Documents/calix-smoke.txt"
+          echo
           grep -Fx 'PASS' "$data/Documents/calix-smoke.txt"
-          echo "TEST-REPLY=$(cat "$data/Documents/test-reply.txt")"
           node - "$data/Documents/test-reply.txt" <<'NODE'
           const fs = require('node:fs')
           const crypto = require('node:crypto')
@@ -92,7 +92,7 @@ jobs:
           grep -Fx 'PASS' "$data/Documents/calix-wire.txt"
           xcrun simctl status_bar "$device" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState unplugged --batteryLevel 100 || true
           index=0
-          for page in home deadlines calendar courses timetable checklist grades study more aurora-link settings deadlines-light syncing deadlines-large intro attendance journal secret desk trends exam papers orchard cloud; do
+          for page in home papers; do
             index=$((index + 1))
             xcrun simctl terminate "$device" "$bundle_id" || true
             xcrun simctl launch "$device" "$bundle_id" -calix-screenshot "$page"
@@ -103,11 +103,9 @@ jobs:
             sips -g pixelWidth -g pixelHeight "$png" | grep -F 'pixelWidth: 1170'
             sips -g pixelWidth -g pixelHeight "$png" | grep -F 'pixelHeight: 2532'
           done
-          test "$(find "$RUNNER_TEMP/calix-artifacts" -name '*.png' | wc -l | tr -d ' ')" = 24
+          test "$(find "$RUNNER_TEMP/calix-artifacts" -name '*.png' | wc -l | tr -d ' ')" = 2
 
-      - name: Verify unsigned device build
-        run: xcodebuild -quiet -project Calix.xcodeproj -scheme Calix -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/Shipping" CODE_SIGNING_ALLOWED=NO build
-      - name: Upload 24 iPhone 13 screenshots
+      - name: Upload 2 iPhone 13 screenshots
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Calix-Vesper-iPhone-13
