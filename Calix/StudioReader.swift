@@ -204,7 +204,7 @@ private struct ReaderPageSurface:UIViewRepresentable {
     }
     func updateUIView(_ uiView:PDFView,context:Context) {}
     func makeCoordinator()->Coordinator {Coordinator(session)}
-    @MainActor final class Coordinator:NSObject,PDFViewDelegate {
+    @MainActor final class Coordinator:NSObject,@preconcurrency PDFViewDelegate {
         weak var session:ReaderSession?
         private var scroll:NSKeyValueObservation?
         init(_ session:ReaderSession){self.session=session}

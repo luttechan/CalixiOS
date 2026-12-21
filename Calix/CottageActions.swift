@@ -176,7 +176,8 @@ extension Cottage {
             if personalStats.field("mineSet") != place {mineRev+=1}
             personalStats["mineSet"] = .text(place);mine=place
         case "background":
-            guard key.isEmpty || (canVisit(key,in:c) && c.bySky[key] != nil) else{throw RoomIssue.region}
+            let final=JourneyTitle.key.firstIndex(of:key)
+            guard key.isEmpty || (canVisit(key,in:c) && c.bySky[key] != nil) || (final ?? 10)<route || (key=="first-sky" && route>=4) else{throw RoomIssue.region}
             background=key
         case "space_departure":seenDeparture=true
         case "fuse":
@@ -207,12 +208,23 @@ extension Cottage {
             affinity=min(c.ranks.last ?? 185,affinity+earned+(extra ? 1:0))
             stats["bond"] = .whole(max(stats.number("bond"),c.ranks.filter{affinity>=$0}.count))
         case "world_end":
-            let i=item.object.number("stage"),legs=routeState.subtree("legs").array
-            guard i==route,legs.indices.contains(i),legs[i].object.yes("ready") else {throw RoomIssue.region}
-            route+=1
+            let i=item.object.number("stage")
+            guard eligible(i) else {throw RoomIssue.region}
+            if i==6 {
+                let keys=item["stops"].strings
+                guard keys.count==3,Set(keys).count==3,keys.allSatisfy({c.bySky[$0] != nil}) else{throw RoomIssue.region}
+                routeState["stops"] = .names(keys)
+            }
+            route+=1;routeState["done"] = .whole(route);routeState["recorded"] = .whole(route)
         case "spring":
             guard let state=memories["spring"]?.object,!state.isEmpty else {throw RoomIssue.region}
-            var updated=state;updated["done"] = .whole(state.number("done")+1);memories["spring"] = .map(updated)
+            let done=state.number("done")
+            guard (0..<3).contains(done),item.object.number("chapter")==done,state.number("days") >= [0,1,3][done],done != 0 || state.subtree("stops").strings.contains(item["stop"].string) else{throw RoomIssue.region}
+            var updated=state;updated["done"] = .whole(done+1)
+            if done==0 {updated["stop"]=item["stop"];updated["days"] = .whole(0)}
+            memories["spring"] = .map(updated)
+            let newID=["stamp","negative","frame"][done]
+            memories["tray"] = .list(memories.subtree("tray").array+[.map(["id":.text(newID)])])
         default:throw RoomIssue.item
         }
         updateTray(c)
@@ -245,6 +257,12 @@ extension StudyDeskData {
     var issue=""
     var lastPrize:RoomPrize?
     var haptic=0
+    var reaction=FriendBeat()
+    var selectedFood=0
+    var activeTier:Int {
+        let chosen=library.desk.favoriteFruit ?? -1
+        return chosen>=0 && chosen<state.level ? chosen:state.level-1
+    }
     var preview:FurnishedRoom?
     var current:FurnishedRoom {preview ?? state.room}
     var local:Bool{!state.hasPC}
@@ -278,6 +296,7 @@ extension StudyDeskData {
             }) else{throw RoomIssue.save}
             state=draft;preview=nil
             if let prize{lastPrize=prize}
+            if change.action=="bond" { reaction=FriendBeat(action:change.item["action"].string,variant:["ribbon","chocolate","bookmark"].firstIndex(of:change.item["gift"].string) ?? 0) }
             haptic+=1
             return true
         } catch {issue=error.localizedDescription;return false}
@@ -292,7 +311,7 @@ extension StudyDeskData {
                     desk.save("care",["id":.text(deskID()),"action":.text(action),"count":.whole(count),"day":.text(day)])
                 } else {desk.localRoom=draft}
             }) else{throw RoomIssue.save}
-            state=draft;haptic+=1;return true
+            state=draft;haptic+=1;reaction=FriendBeat(action:action,variant:selectedFood);return true
         } catch {issue=error.localizedDescription;return false}
     }
 }
