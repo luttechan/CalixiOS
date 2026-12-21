@@ -178,6 +178,7 @@ enum CalixTheme: String, Codable, Identifiable, CaseIterable {
 struct CalixPreferences: Codable {
     var widgetSummary: Bool?
     var studyAlerts: Bool?
+    var medicationAlerts: Bool?
     var nickname = ""
     var department: String?
     var studentNumber: String?
@@ -332,7 +333,7 @@ final class CalixLibrary {
         #endif
         do {
             try vault.save(updated)
-            let schedulesChanged = updated.preferences.lockOnBackground != data.preferences.lockOnBackground || updated.events != data.events || updated.preferences.notify != data.preferences.notify ||
+            let schedulesChanged = updated.preferences.medicationAlerts != data.preferences.medicationAlerts || updated.preferences.lockOnBackground != data.preferences.lockOnBackground || updated.events != data.events || updated.preferences.notify != data.preferences.notify ||
                 updated.preferences.notifyMinutes != data.preferences.notifyMinutes || updated.preferences.notifySound != data.preferences.notifySound ||
                 updated.preferences.urgentMinutes != data.preferences.urgentMinutes ||
                 updated.preferences.urgentReminders != data.preferences.urgentReminders ||
@@ -444,7 +445,7 @@ final class CalixLibrary {
                     guard fire.timeIntervalSinceNow >= 1, times.insert(fire).inserted else { return nil }
                     return (event, fire, label, urgent)
                 }
-            }.sorted { $0.1 < $1.1 }.prefix(50)
+            }.sorted { $0.1 < $1.1 }.prefix(preferences.medicationAlerts==true ? 22:50)
             for (event, fire, rule, urgent) in upcoming {
                 guard !Task.isCancelled else { return }
                 let content = UNMutableNotificationContent()
@@ -539,18 +540,20 @@ extension CalixLibrary {
             let old = await center.pendingNotificationRequests()
             guard !Task.isCancelled else {return}
             center.removePendingNotificationRequests(withIdentifiers:old.map(\.identifier).filter{$0.hasPrefix(prefix)})
-            guard data.preferences.studyAlerts == true else {return}
+            guard data.preferences.studyAlerts == true || data.preferences.medicationAlerts==true else {return}
             var queue:[(Date,String,String)] = []
-            if let session=desk.sitting {queue.append(contentsOf:session.timeline(.now))}
+            if data.preferences.studyAlerts==true,let session=desk.sitting {queue.append(contentsOf:session.timeline(.now))}
             let fmt = DateFormatter()
             fmt.locale = Locale(identifier:"en_US_POSIX")
             fmt.dateFormat = "yyyy-MM-dd HH:mm"
-            for row in desk.items("block") where !row.yes("done") && !row.field("at").isEmpty {
+            for row in (data.preferences.studyAlerts==true ? desk.items("block"):[]) where !row.yes("done") && !row.field("at").isEmpty {
                 if let start = fmt.date(from:row.field("day")+" "+row.field("at")) {
                     queue.append((start,row.field("id"),"학습 계획 시작"))
                 }
             }
-            for (date,key,title) in queue.filter({$0.0.timeIntervalSinceNow > 1}).sorted(by:{$0.0<$1.0}).prefix(12) {
+            let study=Array(queue.filter({$0.0.timeIntervalSinceNow > 1}).sorted(by:{$0.0<$1.0}).prefix(12))
+            let pills=data.preferences.medicationAlerts==true ? LifeLog.reminders(desk,privateMode:data.preferences.lockOnBackground,now:.now,limit:40-study.count):[]
+            for (date,key,title) in study+pills {
                 guard !Task.isCancelled else {return}
                 let content = UNMutableNotificationContent()
                 content.title = title
@@ -559,6 +562,14 @@ extension CalixLibrary {
                 try? await center.add(UNNotificationRequest(identifier:prefix+key,content:content,trigger:trigger))
             }
         }
+    }
+    func setMedicineAlerts(_ on:Bool) async {
+        if on {
+            guard (try? await UNUserNotificationCenter.current().requestAuthorization(options:[.alert,.sound])) == true else {
+                issue = "iPhone 설정에서 Calix 알림을 허용하세요.";return
+            }
+        }
+        update { $0.preferences.medicationAlerts = on }
     }
     func setStudyAlerts(_ on:Bool) async {
         if on {

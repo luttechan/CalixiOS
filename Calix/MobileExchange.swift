@@ -73,11 +73,11 @@ struct StudyDeskData: Codable {
     var examDuration = 0
     var examTitle = ""
     func items(_ kind: String) -> [DeskRow] {
-        var list = records["planner"]?[kind].array.map(\.object) ?? []
-        for edit in edits.values where edit.kind == kind {
-            list.removeAll { $0.field("id") == edit.id }
-            if let value = edit.value { list.append(value) }
-        }
+        let updates=edits.values.filter{$0.kind==kind}
+        let touched=Set(updates.map(\.id))
+        let list=(records["planner"]?[kind].array.compactMap { item->DeskRow? in
+            touched.contains(item["id"].string) ? nil:item.object
+        } ?? []) + updates.compactMap(\.value)
         return list.sorted { $0.field("id") > $1.field("id") }
     }
     mutating func save(_ kind: String, _ row: DeskRow, delete: Bool = false) {

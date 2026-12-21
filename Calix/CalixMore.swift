@@ -19,6 +19,8 @@ struct CalixMore: View {
         case "journal": CalixDiary(library: library, secret: false)
         case "secret": CalixDiary(library: library, secret: true)
         case "desk": StudyDesk(library: library)
+        case "diet": DailyMealDesk(library:library,date:.now)
+        case "remedy": RemedyDesk(library:library,date:.now)
         case "trends": StudyTrends(library: library)
         case "exam","paper-setup","sitting","omr": ExamDesk(library: library)
         case "plans":AcademicDesk(library:library,mode:.plans)
@@ -44,7 +46,7 @@ struct CalixMore: View {
             group("학습") {
                 destination("시간표", "rectangle.split.3x3") { CalixTimetable(library: library) }
                 Divider().padding(.leading, 55)
-                destination("수강신청 계획표", "rectangle.grid.3x2") { AcademicDesk(library:library,mode:.plans) }
+                destination("수강신청 계획표", "rectangle.grid.3x2") { EnrollmentAccess(library:library) }
                 Divider().padding(.leading, 55)
                 destination("체크리스트", "checklist") { CalixChecklist(library: library) }
                 Divider().padding(.leading, 55)
@@ -577,6 +579,7 @@ private struct CalixSettings: View {
             if library.data.preferences.lockOnBackground { Text("앱 잠금 중에는 위젯 내용이 숨겨집니다.").font(.footnote).foregroundStyle(.secondary) }
         }
         Section("알림") {
+            Toggle("복약 알림",isOn:Binding(get:{library.data.preferences.medicationAlerts==true},set:{on in Task{await library.setMedicineAlerts(on)}}))
             Toggle("계획 시작 및 시험 종료",isOn:Binding(get:{library.data.preferences.studyAlerts == true},set:{on in Task {await library.setStudyAlerts(on)}}))
             Toggle("마감 알림", isOn: Binding(get: { library.data.preferences.notify }, set: { enabled in Task { await library.setReminders(enabled) } }))
                 .tint(theme.accent)

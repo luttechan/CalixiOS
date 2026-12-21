@@ -99,7 +99,7 @@ struct StudyDesk: View {
             }.buttonStyle(.plain)
         }.padding(.vertical,5)
     }
-    private func progress(_ row:DeskRow) -> Int {
+    private func progress(_ row:DeskRow)  -> Int {
         func within(_ key:String)->Bool { key >= row.field("start") && key <= row.field("end") }
         let sessions = library.data.focusHistory.filter { within(deskDate($0.started)) }
         switch row.field("metric") {
@@ -118,6 +118,12 @@ struct StudyDesk: View {
             DeskBanner(symbol:"book.pages",title:deskTime(seconds),detail:"선택한 날의 집중 시간")
             Section {
                 DatePicker("날짜",selection:$date,displayedComponents:.date)
+                NavigationLink{DailyMealDesk(library:library,date:date)}label:{
+                    Label("식단과 영양",systemImage:"fork.knife")
+                    Spacer()
+                    if let value=DailyIntake(current).totals["kcal"]{Text(FoodValues.format(value)+" kcal").foregroundStyle(.secondary)}
+                }.disabled(day > deskDate(.now))
+                NavigationLink{RemedyDesk(library:library,date:date)}label:{Label("복약 관리",systemImage:"pills")}
                 Button { edit("day",current) } label:{
                     Label(current.field("oneLine").isEmpty ? "오늘의 한 줄과 생활 기록" : current.field("oneLine"),systemImage:"square.and.pencil")
                 }.disabled(day > deskDate(.now))
@@ -163,6 +169,7 @@ private struct DeskEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var deletion = false
     @State private var message = ""
+    @State private var outside = ""
     private func string(_ key:String,_ limit:Int = 120) -> Binding<String> {
         Binding(get:{row.field(key)},set:{ row[key] = .text(String($0.prefix(limit))) })
     }
@@ -175,34 +182,6 @@ private struct DeskEditor: View {
     private func date(_ key:String) -> Binding<Date> {
         Binding(get:{AuroraCodec.date(row.field(key)) ?? Date()},set:{row[key] = .text(deskDate($0))})
     }
-    private func meal(_ i:Int,_ key:String) -> Binding<String> {
-        Binding(get:{
-            let foods = row["foods"]?.array ?? []
-            guard foods.indices.contains(i) else { return "" }
-            return key=="menu" ? foods[i]["menu"].string : foods[i]["nutrition"][key].string
-        },set:{ value in
-            var foods = row["foods"]?.array ?? Array(repeating:DeskValue.map([:]),count:3)
-            var meals = row["meals"]?.array ?? Array(repeating:DeskValue.whole(0),count:3)
-            guard foods.count==3,meals.count==3 else {return}
-            var food = foods[i].object
-            if key=="menu" { food[key] = .text(String(value.prefix(160))) }
-            else {
-                var nutrients = food["nutrition"]?.object ?? [:]
-                if value.isEmpty { nutrients[key] = nil }
-                else if let n = Int(value), (0...10000).contains(n) { nutrients[key] = .whole(n) }
-                food["nutrition"] = .map(nutrients)
-            }
-            foods[i] = .map(food)
-            meals[i] = .whole(food.field("menu").isEmpty && food.field("at").isEmpty && (food["nutrition"]?.object.isEmpty ?? true) ? 0 : 1)
-            row["foods"] = .list(foods); row["meals"] = .list(meals)
-        })
-    }
-    private var calories:Int {
-        (row["foods"]?.array ?? []).reduce(0) { result, food in
-            let n = food["nutrition"].object
-            return result + Int((Double(n.field("kcal")) ?? 0) * (Double(n.field("servings")) ?? 1))
-        }
-    }
     @ViewBuilder private var daily:some View {
         Section(row.field("id")) {
             TextField("오늘의 한 줄",text:string("oneLine",80))
@@ -214,27 +193,19 @@ private struct DeskEditor: View {
                 Text("흐림").tag("cloud"); Text("비").tag("rain"); Text("눈").tag("snow")
                 Text("뇌우").tag("storm"); Text("안개").tag("fog"); Text("바람").tag("wind")
             }
+            HStack{Text("기온"); TextField("°C",text:$outside).multilineTextAlignment(.trailing).keyboardType(.numbersAndPunctuation)}
             Stepper("기분 \(row.number("mood")) / 5",value:number("mood"),in:0...5)
         }
         Section("수면과 생활") {
             HStack { Text("취침"); TextField("23:00",text:string("bed",5)).multilineTextAlignment(.trailing) }
             HStack { Text("기상"); TextField("07:00",text:string("wake",5)).multilineTextAlignment(.trailing) }
+            if let sleep=LifeLog.sleep(row){ LabeledContent("수면 시간",value:sleep) }
+            Stepper("수면의 질 \(row.number("quality")) / 5",value:number("quality"),in:0...5)
+            HStack {Text("오늘 취침");TextField("23:30",text:string("night",5)).multilineTextAlignment(.trailing)}
             Stepper("물 \(row.number("water"))잔",value:number("water"),in:0...99)
             Picker("음주",selection:string("alcohol")){ Text("미기록").tag(""); Text("예").tag("yes"); Text("아니요").tag("no") }
         }
-        Section("세 끼 합계 \(calories) kcal") {
-            ForEach(0..<3,id:\.self) { index in
-                DisclosureGroup(["아침","점심","저녁"][index]) {
-                    TextField("메뉴",text:meal(index,"menu"))
-                    ForEach(["kcal","carbs","protein","fat"],id:\.self){ field in
-                        HStack {
-                            Text(["kcal":"열량 (kcal)","carbs":"탄수화물 (g)","protein":"단백질 (g)","fat":"지방 (g)"][field] ?? field)
-                            TextField("미기록",text:meal(index,field)).multilineTextAlignment(.trailing).keyboardType(.numberPad)
-                        }
-                    }
-                }
-            }
-        }
+        MealBook(row:$row)
         DailyReadings(row:$row)
         if !library.desk.health { Text("생활 기록은 건강 정보 동의 전까지 이 기기에만 저장됩니다.").font(.footnote) }
     }
@@ -244,11 +215,16 @@ private struct DeskEditor: View {
             Section("메모") {
                 TextEditor(text:string("text",2000)).frame(minHeight:190)
                 Toggle("상단 고정",isOn:flag("pinned"))
+                PlanColor(row:$row,fallback:"lemon")
             }
         } else {
             Section {
-                TextField("제목",text:string("title",kind=="habit" ? 54 : 80))
+                TextField("제목",text:string("title",kind=="habit" ? 54 : kind=="book" ? 140 : kind=="block" ? 96:80))
+                PlanColor(row:$row,fallback:kind=="book" ? "sky":"mint")
                 if kind=="block" {
+                    Picker("분류",selection:Binding(get:{row["category"]?.string ?? "study"},set:{row["category"] = .text($0)})){
+                        Text("공부").tag("study");Text("복습").tag("review");Text("시험").tag("exam");Text("과제").tag("assignment");Text("독서").tag("reading")
+                    }
                     DatePicker("날짜",selection:date("day"),displayedComponents:.date)
                     TextField("과목",text:string("subject",48))
                     TextField("시작 시각 09:00",text:string("at",5))
@@ -262,8 +238,9 @@ private struct DeskEditor: View {
                     Picker("독서 상태",selection:string("state")) {
                         Text("읽는 중").tag("reading"); Text("읽을 예정").tag("later"); Text("완독").tag("finished")
                     }
-                    ForEach(library.desk.items("quote").filter { $0.field("book")==row.field("id") },id:\.self) { quote in
-                        Text(quote.field("text")).textSelection(.enabled)
+                    if row.field("state")=="reading"{Toggle("대표 도서",isOn:flag("pinned"))}
+                    if let saved=library.desk.items("book").first(where:{$0.field("id")==row.field("id")}){
+                        NavigationLink { BookExcerpts(library:library,book:saved) } label:{Label("책 속 한 줄",systemImage:"quote.opening")}
                     }
                 } else if kind=="habit" {
                     DatePicker("시작",selection:date("start"),displayedComponents:.date)
@@ -281,10 +258,13 @@ private struct DeskEditor: View {
                         Text("집중 시간 (분)").tag("focus"); Text("10분 이상 공부한 날").tag("studyDays")
                         Text("복습 (분)").tag("review"); Text("독서량 (쪽)").tag("pages"); Text("완독 (권)").tag("books")
                         Text("직접 입력").tag("count")
-                        if row.field("metric")=="steps" { Text("단계").tag("steps") }
+                        Text("단계").tag("steps")
                     }
+                    Toggle("대표 목표",isOn:flag("pinned"))
+                    if row.field("metric")=="steps"{ PlanSteps(row:$row) } else {
                     HStack { Text("목표"); TextField("1",value:number("target",1),format:.number).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
-                    if row.field("metric")=="count" { Stepper("달성 \(row.number("count"))",value:number("count"),in:0...100000) }
+                    }
+                    if row.field("metric")=="count" { TextField("단위",text:string("unit",12));Stepper("달성 \(row.number("count"))",value:number("count"),in:0...100000) }
                 }
             }
         }
@@ -295,7 +275,12 @@ private struct DeskEditor: View {
             return text.isEmpty || text.range(of:"^([01][0-9]|2[0-3]):[0-5][0-9]$",options:.regularExpression) != nil
         }
         if kind != "day" && row.field(kind=="memo" ? "text":"title").trimmed.isEmpty { message="제목 또는 내용을 입력하세요."; return }
-        if !["at","bed","wake"].allSatisfy(validClock) || (!row.field("bed").isEmpty && row.field("bed")==row.field("wake")) {message="시각을 확인하세요. 예시 09:00"; return}
+        if kind=="day" {
+            if outside.trimmed.isEmpty{row["temperature"] = .null}
+            else if let t=Double(outside.trimmed.replacingOccurrences(of:",",with:".")),(-100...70).contains(t), (t*10).rounded()/10==t {row["temperature"] = .real(t)}
+            else {message="기온은 -100~70°C, 소수 첫째 자리까지 입력하세요.";return}
+        }
+        if !["at","bed","wake","night"].allSatisfy(validClock) || (!row.field("bed").isEmpty && row.field("bed")==row.field("wake")) {message="시각을 확인하세요. 예시 09:00"; return}
         if kind=="habit" && (row["weekdays"]?.array.isEmpty ?? true) {message="요일을 선택하세요.";return}
         if kind=="block" {
             let clock = row.field("at").split(separator:":").compactMap{Int($0)}
@@ -304,13 +289,22 @@ private struct DeskEditor: View {
         }
         if kind=="goal" {
             if row.field("end") < row.field("start") || number("target",1).wrappedValue < 1 {message="기간과 목표를 확인하세요.";return}
-            row["target"] = .whole(number("target",1).wrappedValue)
+            var target=number("target",1).wrappedValue
+            if row.field("metric")=="steps"{
+                let steps=row["steps"]?.array ?? []
+                guard !steps.isEmpty,steps.allSatisfy({!$0["text"].string.trimmed.isEmpty}) else{message="단계를 입력하세요.";return}
+                target=steps.count
+            }
+            if row.field("metric")=="studyDays",let start=AuroraCodec.date(row.field("start")),let end=AuroraCodec.date(row.field("end")),
+              target>(Calendar.current.dateComponents([.day],from:start,to:end).day ?? 0)+1 {message="설정 기간보다 목표 일수가 많습니다.";return}
+            guard target<=1_000_000 else{message="목표는 100만까지 입력할 수 있습니다.";return}
+            row["target"] = .whole(target)
         }
         if kind=="book" {
             if row.field("state")=="finished" && row.number("total")>0 { row["page"] = row["total"] }
-            if row.number("page")<0 || row.number("total")<0 || (row.number("total")>0 && row.number("page")>row.number("total")) || (row.field("state")=="later" && row.number("page")>0) {message="쪽수를 확인하세요.";return}
+            if row.number("total")>1000000 || row.number("page")>1000000 || row.number("page")<0 || row.number("total")<0 || (row.number("total")>0 && row.number("page")>row.number("total")) || (row.field("state")=="later" && row.number("page")>0) {message="쪽수를 확인하세요.";return}
         }
-        if library.revise({ $0.save(kind,row) }) { dismiss() } else { message="저장하지 못했습니다." }
+        if library.revise({ $0.plan(kind,row) }) { dismiss() } else { message="저장하지 못했습니다." }
     }
     var body:some View {
         NavigationStack {
@@ -326,12 +320,13 @@ private struct DeskEditor: View {
                 ToolbarItem(placement:.confirmationAction) { Button("저장",action:submit) }
             }
             .onAppear {
+                if kind=="day" {outside=row.field("temperature")}
                 if kind=="habit" && row["weekdays"]==nil {row["weekdays"] = .list((0..<7).map{.whole($0)})}
                 if kind=="book" && row["state"]==nil {row["state"] = .text("reading")}
                 if kind=="goal" && row["metric"]==nil {row["metric"] = .text("focus")}
             }
-            .confirmationDialog("기록을 삭제할까요?",isPresented:$deletion,titleVisibility:.visible) {
-                Button("삭제",role:.destructive){ if library.revise({$0.save(kind,row,delete:true)}) {dismiss()} }
+            .confirmationDialog(kind=="book" ? "책과 저장한 구절을 모두 삭제할까요?":"기록을 삭제할까요?",isPresented:$deletion,titleVisibility:.visible) {
+                Button("삭제",role:.destructive){ if library.revise({$0.plan(kind,row,delete:true)}) {dismiss()} }
             }
         }
     }
@@ -344,6 +339,7 @@ private struct DailyReadings: View {
     @State private var first = ""
     @State private var second = ""
     @State private var unit = "mg/dL"
+    @State private var pulse="",context=""
     @State private var instant = Date()
     @State private var note = ""
     private var field:String {kind=="dose" ? "doses":"readings"}
@@ -351,7 +347,7 @@ private struct DailyReadings: View {
     private func label(_ v:DeskValue) -> String {
         let r = v.object
         if field=="doses" {return r.field("name") + (r.field("state")=="taken" ? " 복용":" 건너뜀")}
-        if r.field("kind")=="pressure" {return "\(r.field("systolic")) / \(r.field("diastolic")) mmHg"}
+        if r.field("kind")=="pressure" {return "\(r.field("systolic")) / \(r.field("diastolic")) mmHg"+(r.field("pulse").isEmpty ? "":"  "+r.field("pulse")+" bpm")}
         return "\(r.field("value")) \(r.field("unit"))"
     }
     private var draft:DeskValue? {
@@ -359,10 +355,11 @@ private struct DailyReadings: View {
         var r:DeskRow = ["at":.text(deskClock(instant)),"note":.text(String(note.prefix(160)))]
         if kind=="pressure" {
             guard let a=Int(first),let b=Int(second),(1...999).contains(a),(1...999).contains(b) else {return nil}
+            if !pulse.isEmpty {guard let p=Int(pulse),(1...999).contains(p) else{return nil};r["pulse"] = .whole(p)}
             r["kind"] = .text(kind); r["systolic"] = .whole(a); r["diastolic"] = .whole(b)
         } else if kind=="glucose" {
-            guard let a=Double(first.replacingOccurrences(of:",",with:".")),a>=0.01,a<=9999.99 else {return nil}
-            r["kind"] = .text(kind);r["unit"] = .text(unit);r["value"] = .real((a*100).rounded()/100)
+            guard let a=Double(first.replacingOccurrences(of:",",with:".")),a>=0.01,a<=9999.99,(a*100).rounded()/100==a else {return nil}
+            r["kind"] = .text(kind);r["context"] = .text(context);r["unit"] = .text(unit);r["value"] = .real((a*100).rounded()/100)
         } else {
             guard !first.trimmed.isEmpty,first.count<=80 else {return nil}
             r["name"] = .text(first.trimmed);r["state"] = .text("taken")
@@ -388,18 +385,22 @@ private struct DailyReadings: View {
             }
             Picker("항목",selection:$kind) {
                 Text("혈압").tag("pressure");Text("혈당").tag("glucose");Text("복약").tag("dose")
-            }.pickerStyle(.segmented).onChange(of:kind) {_,_ in first=""; second="";note=""}
+            }.pickerStyle(.segmented).onChange(of:kind) {_,_ in first="";second="";note="";pulse="";context=""}
             DatePicker("시각",selection:$instant,displayedComponents:.hourAndMinute)
             if kind=="pressure" {
                 TextField("수축기 혈압",text:$first).keyboardType(.numberPad)
                 TextField("이완기 혈압",text:$second).keyboardType(.numberPad)
+                TextField("맥박 (선택)",text:$pulse).keyboardType(.numberPad)
             } else if kind=="glucose" {
                 TextField("혈당",text:$first).keyboardType(.decimalPad)
+                Picker("측정 시점",selection:$context){
+                    Text("미지정").tag("");Text("공복").tag("fasting");Text("식전").tag("before");Text("식후").tag("after");Text("취침 전").tag("bedtime")
+                }
                 Picker("단위",selection:$unit){ Text("mg/dL").tag("mg/dL");Text("mmol/L").tag("mmol/L") }
             } else {TextField("복용한 약",text:$first)}
             TextField("메모",text:$note)
             Button("기록 추가") {
-                if let draft { row[field] = .list(items+[draft]);first="";second="";note="" }
+                if let draft { row[field] = .list(items+[draft]);first="";second="";note="";pulse="";context="" }
             }.disabled(draft == nil)
         }
     }

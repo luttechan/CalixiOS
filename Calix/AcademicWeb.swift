@@ -154,3 +154,16 @@ struct AcademicDesk:View{
         return (try? String(contentsOf:url,encoding:.utf8)) ?? ""
     }()
 }
+
+struct EnrollmentAccess:View {
+    let library:CalixLibrary
+    @State private var authorized=false
+    @Environment(\.scenePhase) private var phase
+    var body:some View{
+        Group{
+            if library.data.preferences.lockTimetable && !authorized {
+                ProtectedView(library:library,title:"수강신청 계획표",access:$authorized)
+            }else{AcademicDesk(library:library,mode:.plans)}
+        }.onChange(of:phase){_,value in if value == .background{authorized=false}}
+    }
+}
