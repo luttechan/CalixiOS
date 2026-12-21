@@ -66,6 +66,8 @@ enum CalixScreenshot {
         """
         let report: String
         do {
+            try RecallChecks.test()
+            try MailChecks.test()
             try SoundChecks.test()
             try SessionChecks.test()
             try DialChecks.test()
@@ -475,7 +477,7 @@ enum CalixScreenshot {
         case "deadlines", "deadlines-light", "deadlines-large": 1
         case "calendar": 2
         case "courses": 3
-        case "more", "aurora-link", "timetable", "checklist", "grades", "study", "settings", "syncing", "attendance", "journal", "secret", "desk", "trends", "exam", "papers", "epub", "interpreter", "editor", "review", "pdfindex", "orchard", "cloud", "cottage", "garden", "atelier", "interior", "loot", "cottage-map", "craft", "forge", "souvenir", "assistant-choice", "cocoa", "paper-setup", "sitting", "omr", "lab-map", "lab-note", "plans", "scholar", "diet", "remedy", "month", "card", "petcard", "clock", "studying", "rest", "radio": 4
+        case "more", "aurora-link", "timetable", "checklist", "grades", "study", "settings", "syncing", "attendance", "journal", "secret", "desk", "trends", "exam", "papers", "epub", "interpreter", "editor", "review", "pdfindex", "orchard", "cloud", "cottage", "garden", "atelier", "interior", "loot", "cottage-map", "craft", "forge", "souvenir", "assistant-choice", "cocoa", "paper-setup", "sitting", "omr", "lab-map", "lab-note", "plans", "scholar", "diet", "remedy", "month", "card", "petcard", "clock", "studying", "rest", "radio", "anki", "conflict": 4
         default: 0
         }
     }
@@ -543,6 +545,18 @@ enum CalixScreenshot {
         desk.records["planner"] = .map(["block":.list([.map(["id":.text("b1"),"title":.text("발표 자료 정리"),"day":.text(deskDate(now)),"at":.text("14:00"),"duration":.whole(40),"subject":.text("기업가정신")])])])
         try? LabChecks.fixture(&desk)
         PlannerChecks.fixture(&desk)
+        if page=="anki" {
+            let forecast:DeskValue = .map(["overdue":.whole(11),"pending":.whole(39),"tomorrow":.whole(33),"ifSkipped":.whole(72)])
+            let decks:[DeskValue]=["일본어 어휘","영문법","경제학::중간고사"].enumerated().map{i,label in
+                .map(["id":.text(String(i+1)),"name":.text(label),"new":.whole(4),"learning":.whole(2),"review":.whole(13)])
+            }
+            desk.records["ankiReview"] = .map(["stamp":.text(deskDate(now)+"T19:30"),"decks":.list(decks),"forecast":forecast,"new":.whole(12),"learning":.whole(6),"review":.whole(39)])
+        }
+        if page=="conflict"{
+            for (key,name) in ["memo":"자료 조사 정리","block":"화요일 세미나","research":"문헌 검토","goal":"기출 3회독"].sorted(by:{$0.key<$1.key}){
+                desk.conflicts[key+"/fixture"]=DeskEdit(kind:key,id:"fixture",value:["text":.text(name)])
+            }
+        }
         result.studyDesk = desk
         return result
     }

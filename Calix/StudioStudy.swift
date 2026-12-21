@@ -119,6 +119,9 @@ struct StudioStudy:View {
                 DisclosureGroup(card.term) {
                     Text(card.definition).font(.headline)
                     Text(card.example).textSelection(.enabled)
+                    NavigationLink{
+                        AnkiNote(library:session.library,card:card,title:session.book.title)
+                    }label:{Label("AnkiMobile로 보내기",systemImage:"rectangle.stack.badge.plus")}
                     HStack {
                         Button("\(card.page+1)쪽"){session.jump(card.page,to:card.term)}
                         Spacer()

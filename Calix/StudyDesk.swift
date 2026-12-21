@@ -156,18 +156,9 @@ struct StudyDesk: View {
             }
             if day<=deskDate(.now){ DayPhotos(library:library,day:day) }
             if !desk.conflicts.isEmpty {
-                Section("양쪽에서 수정된 기록") {
-                    ForEach(desk.conflicts.keys.sorted(),id:\.self) { key in
-                        if let edit = desk.conflicts[key] {
-                            let row = edit.value ?? [:]
-                            if edit.value == nil {Text("삭제 요청")} else if edit.kind=="care" {Text(["feed":"먹이 주기","water":"물 주기","pet":"쓰다듬기"][row.field("action")] ?? "돌보기")}
-                            Text([row.field("title"),row.field("text"),row.field("oneLine"),row.field("note")].filter{!$0.isEmpty}.joined(separator:"\n"))
-                            if !["care","room"].contains(edit.kind) && desk.edits[key] == nil { Button("iPhone 변경 재적용") { library.revise { data in
-                                var change = edit; change.base = data.versions[key]; data.edits[key]=change; data.conflicts[key]=nil
-                            } }
-                            }
-                            Button("PC 기록 유지") { library.revise { $0.conflicts[key]=nil } }
-                        }
+                Section{
+                    NavigationLink {MobileConflicts(library:library)}label:{
+                        LabeledContent("동기화 검토",value:"\(desk.conflicts.count)건")
                     }
                 }
             }

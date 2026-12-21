@@ -58,12 +58,14 @@ struct StudyDeskData: Codable {
     var versions: [String:String] = [:]
     var edits: [String:DeskEdit] = [:]
     var sent: [String:DeskEdit] = [:]
+    var pendingAck:String?
     var conflicts: [String:DeskEdit] = [:]
     var health = false
     var syncedAt: Date?
     var exams: [DeskRow] = []
     var papers: [DeskRow] = []
     var localGraduate:Bool?
+    var ankiTarget:DeckChoice?
     var focusChoices:FocusLabel?
     var soundFiles:[StudyTrack]?
     var favoriteFruit:Int?
@@ -89,16 +91,7 @@ struct StudyDeskData: Codable {
     }
     mutating func receive(_ incoming: MobileSnapshot, account: String, revision next: Int) {
         let refused = Set(incoming.snapshot.conflicts)
-        for (key, edit) in sent {
-            if refused.contains("planner/" + key) {
-                conflicts[key] = edits[key] ?? edit
-                edits[key] = nil
-                continue
-            }
-            if edits[key] == edit { edits[key] = nil }
-            else if edits[key] != nil { edits[key]?.base = incoming.versions[key] }
-        }
-        sent.removeAll()
+        acknowledge(incoming.acknowledged,refused:refused,newVersions:incoming.versions)
         receiveCottage(incoming.extra)
         records = incoming.extra
         health = incoming.health
@@ -109,6 +102,7 @@ struct StudyDeskData: Codable {
     }
 }
 struct MobileSnapshot: Decodable {
+    let acknowledged:String?
     let workspace: String
     let snapshot: AuroraSnapshot
     let extra: DeskRow
@@ -124,12 +118,15 @@ private struct MobileEnvelope: Decodable {
     let revision: Int
     let side, body: String?
 }
-private struct MobileLogin: Decodable {
+fileprivate struct MobileLogin: Decodable {
+    let refresh_token:String
     struct User: Decodable { let id: String }
     let user: User
     let access_token: String
 }
 enum ExchangeIssue: String, Error {
+    case device = "키체인에 연결 정보를 저장하거나 읽지 못했습니다."
+    case expired = "로그인이 만료되었습니다. 다시 로그인하세요."
     case login = "이메일과 비밀번호를 확인하세요."
     case pending = "iPhone 변경 사항이 전송됐습니다. Aurora에서 Vesper 동기화를 실행하세요."
     case first = "Aurora에서 Vesper 동기화를 먼저 실행하세요."
@@ -191,14 +188,17 @@ struct MobileExchange {
               let value = try? AES.GCM.open(box,using:key,authenticating:aad(owner,"aurora",revision)) else { throw ExchangeIssue.key }
         return try JSONDecoder().decode(MobileSnapshot.self,from:value)
     }
-    func fetch(_ email:String, password:String, key:SymmetricKey, bound:String?) async throws -> (MobileSnapshot,Int,String,String) {
-        let auth:MobileLogin = try await request("/auth/v1/token?grant_type=password",["email":email,"password":password])
-        let uid = auth.user.id.lowercased()
-        if let bound, uid != bound { throw ExchangeIssue.mismatch }
-        let mail:MobileEnvelope = try await request("/rest/v1/rpc/calix_mobile_read",[:],bearer:auth.access_token)
+    fileprivate func login(_ email:String,password:String,refresh:String?) async throws -> MobileLogin{
+        if let refresh{
+            return try await request("/auth/v1/token?grant_type=refresh_token",["refresh_token":refresh])
+        }
+        return try await request("/auth/v1/token?grant_type=password",["email":email,"password":password])
+    }
+    func fetch(key:SymmetricKey,owner uid:String,bearer token:String) async throws -> (MobileSnapshot,Int){
+        let mail:MobileEnvelope = try await request("/rest/v1/rpc/calix_mobile_read",[:],bearer:token)
         guard mail.revision > 0, let body = mail.body else { throw ExchangeIssue.first }
         guard mail.side == "aurora" else { throw ExchangeIssue.pending }
-        return (try Self.open(body,key:key,owner:uid,revision:mail.revision), mail.revision, uid, auth.access_token)
+        return (try Self.open(body,key:key,owner:uid,revision:mail.revision), mail.revision)
     }
     func post(_ offer:AuroraOffer, edits:[DeskEdit], workspace:String, key:SymmetricKey, owner:String, token:String, revision:Int) async throws {
         let message = MobileReply(workspace:workspace,offer:offer,edits:edits)
@@ -224,36 +224,81 @@ struct MobileCloudView: View {
     @State private var scan = false
     @State private var confirmed = false
     private var last: StudyDeskData { library.data.studyDesk ?? StudyDeskData() }
-    var body: some View {
-        Form {
-            Section {
-                Label("Calix Account",systemImage:"icloud").font(.headline)
-                if let date = last.syncedAt {
-                    LabeledContent("마지막 수신") { Text(date.formatted(date:.abbreviated,time:.shortened)) }
-                }
+    @State private var keep=false
+    @State private var saved=false
+    @State private var disconnect=false
+    private var accessCount:Int{last.shareable.count}
+    private var bound:Bool{last.owner != nil && saved}
+    private var ready:Bool{bound || (!email.trimmed.isEmpty && !password.isEmpty && code.trimmed.utf8.count==43)}
+    @ViewBuilder private var banner:some View{
+        HStack(alignment:.center,spacing:18){
+            Image(systemName:"icloud.fill").font(.system(size:28,weight:.medium)).foregroundStyle(.mint)
+                .frame(width:58,height:58).background(.mint.opacity(0.12),in:RoundedRectangle(cornerRadius:19))
+            VStack(alignment:.leading,spacing:5){
+                Text("Calix Account").font(.headline)
+                if let date=last.syncedAt{
+                    Text("최근 수신  "+date.formatted(date:.abbreviated,time:.shortened)).font(.caption)
+                        .foregroundStyle(.secondary)
+                }else{Text("Aurora와 연결").font(.caption).foregroundStyle(.secondary)}
+                if accessCount>0 {Text("전송 대기 \(accessCount)건").font(.caption.monospacedDigit()).foregroundStyle(.mint)}
+            }
+            Spacer(minLength:0)
+        }.padding(.vertical,6)
+    }
+    private var credentials:some View{
+        Section{
+            if bound{
+                Label("이 기기에 연결 정보 저장됨",systemImage:"lock.icloud").font(.subheadline)
+                Button("저장한 로그인 지우기",role:.destructive){disconnect=true}
+            }else{
                 TextField("이메일",text:$email).keyboardType(.emailAddress).textInputAutocapitalization(.never)
                     .autocorrectionDisabled().textContentType(.username)
                 SecureField("비밀번호",text:$password).textContentType(.password)
                 HStack {
                     SecureField("iPhone 연결 키",text:$code)
                         .autocorrectionDisabled().textInputAutocapitalization(.never)
-                    Button { scan = true } label:{ Image(systemName:"qrcode.viewfinder") }.accessibilityLabel("연결 키 스캔")
+                    Button { scan = true } label:{ Image(systemName:"qrcode.viewfinder").frame(width:40,height:40) }
+                        .accessibilityLabel("연결 키 스캔")
                 }
-            } footer: { Text("Aurora 설정 → 기기 동기화 → Vesper 동기화") }
-            .disabled(job != nil)
+                Toggle("이 iPhone에서 로그인 유지",isOn:$keep).tint(.mint)
+            }
+        }footer:{
+            if !bound{Text("Aurora 설정 → 기기 동기화 → Vesper 동기화")}
+        }.disabled(job != nil)
+    }
+    private func forget(){
+        guard MobileVault.clear() else{issue=ExchangeIssue.device.rawValue;return}
+        keep=false;saved=false;email="";password="";code="";issue="";result=""
+    }
+    var body:some View {
+        Form {
+            Section{banner}
+            credentials
             Section {
                 if job != nil {
-                    HStack { ProgressView(); Text("동기화 중"); Spacer(); Button("취소",role:.cancel) { job?.cancel() } }
-                } else {
-                    Button { confirmed = true } label: { Label("동기화",systemImage:"arrow.triangle.2.circlepath") }
-                        .disabled(email.trimmed.isEmpty || password.isEmpty || code.trimmed.count != 43)
+                    HStack(spacing:12){ProgressView();Text("동기화 중");Spacer();Button("취소",role:.cancel){job?.cancel()}}
+                }else{
+                    Button{confirmed=true}label:{
+                        Label("동기화",systemImage:"arrow.triangle.2.circlepath").font(.headline).frame(maxWidth:.infinity,minHeight:38)
+                    }.buttonStyle(.borderedProminent).disabled(!ready)
                 }
-                if !issue.isEmpty { Text(issue).foregroundStyle(.red) }
-                if !result.isEmpty { Text(result) }
-                if last.conflicts.count > 0 { Text("플래너 검토 \(last.conflicts.count)건") }
-            } footer: { Text("사진, 첨부 파일, 비밀 일기 제외. 건강 기록은 Aurora에서 별도 동의한 경우에만 연동됩니다.") }
+                if !issue.isEmpty {Text(issue).foregroundStyle(.orange)}
+                if !result.isEmpty {Text(result)}
+                if !last.conflicts.isEmpty {
+                    NavigationLink {MobileConflicts(library:library)} label:{
+                        LabeledContent("검토할 변경 사항",value:"\(last.conflicts.count)건")
+                    }
+                }
+            }footer:{
+                Text("사진, 원본 파일, 비밀 일기 제외. 건강 기록은 Aurora에서 동의한 경우에만 동기화합니다.")
+            }
         }
         .studySurface().navigationTitle("CalixCloud")
+        .onAppear{saved=MobileVault.exists()}
+        .confirmationDialog("이 기기에서 로그인 정보를 지울까요?",isPresented:$disconnect,titleVisibility:.visible){
+            Button("로그인 정보 삭제",role:.destructive){forget()}
+            Button("취소",role:.cancel){}
+        }message:{Text("학습 기록과 연동 계정은 유지됩니다.")}
         .confirmationDialog("학점, 일반 일기, 일정, 학습 및 플래너 변경 사항을 이 계정으로 전송합니다.",isPresented:$confirmed,titleVisibility:.visible) {
             Button("동기화",action:sync)
             Button("취소",role:.cancel) {}
@@ -261,10 +306,11 @@ struct MobileCloudView: View {
         .sheet(isPresented:$scan) {
             NavigationStack {
                 AuroraScanner { raw in
-                    scan = false
-                    if let raw, raw.hasPrefix("calix-mobile:") { code = String(raw.dropFirst(13)) }
-                    else { issue = ExchangeIssue.key.rawValue }
-                }.toolbar { Button("닫기"){ scan = false } }
+                    scan=false
+                    if let raw,raw.hasPrefix("calix-mobile:"),(try? MobileExchange.key(String(raw.dropFirst(13)))) != nil{
+                        code=String(raw.dropFirst(13));issue=""
+                    }else if raw != nil { issue=ExchangeIssue.key.rawValue }
+                }.toolbar { Button("닫기"){ scan=false } }
             }
         }
         .onDisappear { clear() }
@@ -280,15 +326,34 @@ struct MobileCloudView: View {
             defer { service.session.invalidateAndCancel() }
             do {
                 guard await library.authenticate("학점과 개인 기록 동기화") else { return }
-                let key = try MobileExchange.key(code.trimmed)
-                let (packet,revision,uid,token) = try await service.fetch(email.trimmed,password:password,key:key,bound:last.owner)
+                let oldOwner=last.owner,oldRevision=last.revision
+                let value:MobileAccess?
+                if bound{value=try MobileVault.read()}else{value=nil}
+                if let value,oldOwner != value.account{throw ExchangeIssue.mismatch}
+                let pairKey=value?.pairing ?? code.trimmed
+                let key=try MobileExchange.key(pairKey)
+                let auth:MobileLogin
+                do{
+                    auth=try await service.login(email.trimmed,password:password,refresh:value?.refresh)
+                }catch ExchangeIssue.login where value != nil{
+                    if MobileVault.clear(){saved=false}
+                    throw ExchangeIssue.expired
+                }
+                let uid=auth.user.id.lowercased(),token=auth.access_token
+                guard oldOwner==nil || oldOwner==uid else{throw ExchangeIssue.mismatch}
+                let newAccess=MobileAccess(account:uid,refresh:auth.refresh_token,pairing:pairKey)
+                if value != nil{try MobileVault.store(newAccess)}
                 try Task.checkCancellation()
-                guard !library.locked, !library.unavailable else { return }
+                let (packet,revision)=try await service.fetch(key:key,owner:uid,bearer:token)
+                try Task.checkCancellation()
+                guard !library.locked,!library.unavailable,last.owner==oldOwner,last.revision==oldRevision else{throw ExchangeIssue.mismatch}
+
                 var link = library.data.auroraLink ?? AuroraLinkState(workspace:packet.workspace)
                 guard link.workspace == packet.workspace, last.revision <= revision,
                       last.owner == nil || last.owner == uid else { throw ExchangeIssue.mismatch }
                 var desk = library.desk
                 guard desk.revision==last.revision,desk.owner==last.owner else { throw ExchangeIssue.mismatch }
+                if keep && value==nil{try MobileVault.store(newAccess);saved=true}
                 if revision > desk.revision {
                     let before = library.data
                     desk.receive(packet,account:uid,revision:revision)
@@ -304,12 +369,24 @@ struct MobileCloudView: View {
                     outgoing.readerVersion=1
                     outgoing.readerProgress=shelf.portableProgress
                 }
-                let pending = desk.edits.filter { _, edit in desk.health || !["day","habit","medicine"].contains(edit.kind) }
+                let pending=desk.shareable
                 try Task.checkCancellation()
+                let ack=packet.acknowledged != nil ? outgoing.receipt:nil
+                if ack != nil{
+                    guard library.update({data in
+                        var current=data.studyDesk ?? StudyDeskData()
+                        if current.readyToSend(pending,receipt:ack,at:revision,owner:uid){data.studyDesk=current}
+                    }),library.desk.pendingAck==ack else{throw AuroraLinkError.save}
+                }
                 try await service.post(outgoing,edits:Array(pending.values),workspace:link.workspace,key:key,owner:uid,token:token,revision:revision)
-                guard library.update({ data in data.studyDesk?.sent = pending }) else { throw AuroraLinkError.save }
-                result = "기록 수신 및 전송 완료. Aurora에서 Vesper 동기화를 실행하세요."
-                if link.conflicts > 0 { result += " 양쪽 수정 \(link.conflicts)건" }
+                if ack==nil{
+                    guard library.update({data in
+                        guard data.studyDesk?.owner==uid,data.studyDesk?.revision==revision else{return}
+                        data.studyDesk?.sent=pending
+                    }) else{throw AuroraLinkError.save}
+                }
+                result = "전송 완료. Aurora에서 Vesper 동기화를 실행하세요."
+                if link.conflicts > 0 { result += " 충돌 \(link.conflicts)건" }
             } catch let error as ExchangeIssue { issue = error.rawValue }
             catch is CancellationError { issue = "동기화 취소" }
             catch AuroraLinkError.save { issue = "기기에 저장하지 못했습니다." }

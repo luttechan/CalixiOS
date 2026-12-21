@@ -35,6 +35,8 @@ struct CalixMore: View {
         case "orchard","garden","cocoa": CottageDesk(library:library,garden:true)
         case "cottage","loot","atelier","cottage-map","craft","forge","interior","souvenir": CottageDesk(library:library)
         case "cloud": MobileCloudView(library: library)
+        case "conflict": MobileConflicts(library:library)
+        case "anki": RecallDeck(library:library)
         case "study","studying","rest": CalixStudy(library: library)
         case "radio": SoundDesk(library:library)
         case "settings": CalixSettings(library: library)
@@ -78,6 +80,8 @@ struct CalixMore: View {
                 destination("Calix Scholar", "function") {AcademicDesk(library:library,mode:.scholar)}
                 Divider().padding(.leading, 55)
                 destination("Calix Interpreter", "doc.richtext") { InterpreterDesk(library:library) }
+                Divider().padding(.leading, 55)
+                destination("Anki", "rectangle.stack.badge.play") { RecallDeck(library:library) }
             }
             group("별빛 과수원") {
                 destination("별빛 과수원", "leaf") { CottageDesk(library:library,garden:true) }
@@ -474,7 +478,7 @@ private struct CalixSettings: View {
                 if library.update({ $0 = CalixData() }) {
                     StudyAudio.shared.stop()
                     tracks.forEach{$0.removeCopy()}
-                    AssistantPass.clear();CalixDisk().erasePrints();ReaderBytes.eraseCopies();Task { await CanvasBrowser.clearSession() }; library.refreshReminders() }
+                    MobileVault.clear();AssistantPass.clear();CalixDisk().erasePrints();ReaderBytes.eraseCopies();Task { await CanvasBrowser.clearSession() }; library.refreshReminders() }
             }
         }
         .alert("Calix Vesper \(Self.version)", isPresented: $about) { Button("닫기", role: .cancel) {} }
