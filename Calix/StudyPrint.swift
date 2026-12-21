@@ -262,47 +262,55 @@ struct RecordStudio:View{
             }.padding(.horizontal,6)
         }
     }
+    private func loadPhoto(_ id:UUID)async{
+        guard let data=try? await Task.detached(priority:.userInitiated,operation:{try CalixDisk().photo(id)}).value,
+              ids.contains(id),!library.locked else{return}
+        picture=UIImage(data:data);place=nil
+    }
+    private func thumbnails()async{
+        let load=ids
+        let images=await Task.detached(priority:.utility){load.compactMap{key->(UUID,Data)? in
+            guard let data=try? CalixDisk().photo(key),let thumb=try? CalixDisk.jpeg(data,limit:180) else{return nil}
+            return (key,thumb)
+        }}.value
+        var temp=[UUID:UIImage]()
+        for (id,value) in images{temp[id]=UIImage(data:value)}
+        if !Task.isCancelled {prints=temp}
+    }
+    private var photos:some View{
+        ScrollView(.horizontal,showsIndicators:false){
+            HStack{
+                ForEach(ids,id:\.self){id in
+                    if let thumb=prints[id]{
+                        Button{Task{await loadPhoto(id)}}label:{
+                            Image(uiImage:thumb).resizable().scaledToFill().frame(width:58,height:70).clipped().clipShape(RoundedRectangle(cornerRadius:11))
+                        }.accessibilityLabel("배경으로 사용")
+                    }
+                }
+            }
+        }.task(id:ids){await thumbnails()}
+    }
+    private var scenes:[String]{
+        var places=["orchard"]
+        guard let room=library.desk.connectedRoom ?? library.desk.localRoom,let c=CottageCatalogue.shared else{return places}
+        places.append(contentsOf:CottageCatalogue.regionKeys.dropFirst())
+        for chapter in c.chapters{places.append(contentsOf:chapter.destinations.map(\.id))}
+        for i in 1...8{places.append("end-"+String(i))}
+        return places.filter{room.canVisit($0,in:c)}
+    }
+    private var available:some View{
+        Menu("과수원 배경"){
+            ForEach(scenes,id:\.self){id in
+                let c=CottageCatalogue.shared
+                let label=c?.bySky[id]?.name ?? c?.title(id) ?? "새싹 과수원"
+                Button(label){place=id;picture=nil}
+            }
+        }
+    }
     @ViewBuilder private var backgrounds:some View{
-        if !ids.isEmpty{
-            ScrollView(.horizontal,showsIndicators:false){
-                HStack{
-                    ForEach(ids,id:\.self){id in
-                        if let thumb=prints[id]{
-                            Button{
-                                Task{
-                                    guard let data=try? await Task.detached(priority:.userInitiated,operation:{try CalixDisk().photo(id)}).value,
-                                          ids.contains(id),!library.locked else{return}
-                                    picture=UIImage(data:data);place=nil
-                                }
-                            }label:{
-                                Image(uiImage:thumb).resizable().scaledToFill().frame(width:58,height:70).clipped().clipShape(RoundedRectangle(cornerRadius:11))
-                            }.accessibilityLabel("배경으로 사용")
-                        }
-                    }
-                }
-            }.task(id:ids){
-                let load=ids
-                let images=await Task.detached(priority:.utility){load.compactMap{key->(UUID,Data)? in
-                    guard let data=try? CalixDisk().photo(key),let thumb=try? CalixDisk.jpeg(data,limit:180) else{return nil}
-                    return (key,thumb)
-                }}.value
-                if !Task.isCancelled {prints=Dictionary(images.compactMap{(id,data) in UIImage(data:data).map{(id,$0)}},uniquingKeysWith:{a,_ in a})}
-            }
-        }
+        if !ids.isEmpty{photos}
         SheetPhotoButton(title:"배경 사진 선택"){data in picture=UIImage(data:data);place=nil}
-        if orchard{
-            let state=library.desk.connectedRoom ?? library.desk.localRoom
-            Menu("과수원 배경"){
-                Button("새싹 과수원"){place="orchard";picture=nil}
-                if let room=state,let c=CottageCatalogue.shared{
-                    if room.regionID != "orchard" {Button("현재 지역"){place=room.regionID;picture=nil}}
-                    let places=Array(CottageCatalogue.regionKeys.dropFirst())+c.chapters.flatMap{$0.destinations.map(\.id)}+(1...8).map{"end-"+String($0)}
-                    ForEach(places.filter{room.canVisit($0,in:c)},id:\.self){id in
-                        Button(c.bySky[id]?.name ?? c.title(id)){place=id;picture=nil}
-                    }
-                }
-            }
-        }
+        if orchard{available}
         if picture != nil || place != nil{
             if picture != nil{PrintControls(config:$config)}
             else{Slider(value:$config.blur,in:0...18){Text("흐림")};Slider(value:$config.tint,in:0...0.85){Text("명암")}}

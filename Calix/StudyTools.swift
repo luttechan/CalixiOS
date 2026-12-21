@@ -40,6 +40,14 @@ struct StudyTrends:View {
                 Chart(list) { d in
                     BarMark(x:.value("일자",d.day,unit:.day),y:.value("분",Double(d.seconds)/60))
                         .foregroundStyle(library.data.preferences.theme.accent.gradient).cornerRadius(3)
+                }.chartXAxis{
+                    AxisMarks(values:.automatic(desiredCount:4)) {value in
+                        AxisValueLabel{
+                            if let stamp=value.as(Date.self){
+                                Text(deskDate(stamp).suffix(5)).font(.caption2.monospacedDigit())
+                            }
+                        }
+                    }
                 }.chartXSelection(value:$selected).frame(height:186).padding(.vertical,8)
                 if let selected, let item = list.first(where:{StudyZone.calendar.isDate($0.day,inSameDayAs:selected)}) {
                     LabeledContent(item.day.formatted(.dateTime.year().month().day().locale(locale)),value:deskTime(item.seconds))

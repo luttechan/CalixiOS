@@ -19,6 +19,7 @@ struct CalixMore: View {
         case "journal": CalixDiary(library: library, secret: false)
         case "secret": CalixDiary(library: library, secret: true)
         case "desk": StudyDesk(library: library)
+        case "clock":DialStudio(library:library)
         case "month": ProgressMonth(library:library)
         case "card":RecordStudio(library:library)
         case "petcard":RecordStudio(library:library,orchard:true)
@@ -514,6 +515,7 @@ private struct CalixSettings: View {
                 } label: {
                     LabeledContent("테마") { Text(LocalizedStringKey(library.data.preferences.theme.rawValue)) }
                 }
+                NavigationLink{DialStudio(library:library)}label:{Label("홈 시계",systemImage:"clock")}
                 Toggle("출결 표시", isOn: setting(\.showAttendance))
                     .tint(theme.accent)
             }

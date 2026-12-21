@@ -273,8 +273,23 @@ struct CalixHome: View {
             let overdue = pending.filter { DeadlineGroup.classify($0.due, now: now) == .overdue }.ordered
             let upcoming = pending.filter { DeadlineGroup.classify($0.due, now: now) == .week }.ordered
             VesperPage {
+                HomeDial(library:library)
                 HomeScheduleCard(date: now, preference: library.data.preferences, today: today.count, overdue: overdue.count, openDeadlines: openDeadlines)
                 StudyShortcuts(library:library)
+                if let reading=library.desk.items("book").first(where:{$0.field("state")=="reading" && $0.yes("pinned")}){
+                    NavigationLink{BookExcerpts(library:library,book:reading)}label:{
+                        VStack(alignment:.leading,spacing:9){
+                            Label("읽는 중",systemImage:"book.fill").foregroundStyle(.secondary).font(.caption)
+                            Text(reading.field("title")).font(.headline)
+                            if reading.number("total")>0{
+                                ProgressView(value:min(1,Double(reading.number("page"))/Double(reading.number("total"))))
+                            }
+                            if let quote=library.desk.items("quote").first(where:{$0.field("book")==reading.field("id") && $0.yes("star")}){
+                                Text(quote.field("text")).font(.callout).lineLimit(3)
+                            }
+                        }.frame(maxWidth:.infinity,alignment:.leading).padding(16).vesperSurface()
+                    }.buttonStyle(.plain)
+                }
                 if !today.isEmpty || !overdue.isEmpty {
                     VesperSection(title: "확인할 일정") {
                         VesperEventRows(events: Array((today + Array(overdue.reversed())).prefix(5)), library: library, now: now)

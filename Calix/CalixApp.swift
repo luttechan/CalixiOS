@@ -66,6 +66,7 @@ enum CalixScreenshot {
         """
         let report: String
         do {
+            try DialChecks.test()
             try PrintChecks.test()
             try PlannerChecks.test()
             try AcademicChecks.test()
@@ -471,7 +472,7 @@ enum CalixScreenshot {
         case "deadlines", "deadlines-light", "deadlines-large": 1
         case "calendar": 2
         case "courses": 3
-        case "more", "aurora-link", "timetable", "checklist", "grades", "study", "settings", "syncing", "attendance", "journal", "secret", "desk", "trends", "exam", "papers", "interpreter", "editor", "review", "pdfindex", "orchard", "cloud", "cottage", "garden", "atelier", "interior", "loot", "cottage-map", "craft", "forge", "souvenir", "assistant-choice", "cocoa", "paper-setup", "sitting", "omr", "lab-map", "lab-note", "plans", "scholar", "diet", "remedy", "month", "card", "petcard": 4
+        case "more", "aurora-link", "timetable", "checklist", "grades", "study", "settings", "syncing", "attendance", "journal", "secret", "desk", "trends", "exam", "papers", "interpreter", "editor", "review", "pdfindex", "orchard", "cloud", "cottage", "garden", "atelier", "interior", "loot", "cottage-map", "craft", "forge", "souvenir", "assistant-choice", "cocoa", "paper-setup", "sitting", "omr", "lab-map", "lab-note", "plans", "scholar", "diet", "remedy", "month", "card", "petcard", "clock": 4
         default: 0
         }
     }
@@ -488,6 +489,7 @@ enum CalixScreenshot {
         result.preferences.department = "컴퓨터공학과"
         result.preferences.studentNumber = "202600001"
         result.preferences.theme = page == "deadlines-light" ? .glacier : .vesper
+        if page=="clock" || page=="fruitwatch"{result.clockFace=DialSettings(dial:"orchard")}
         result.canvasID = "fixture"
         result.lastSync = now
         result.events = [
