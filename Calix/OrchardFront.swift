@@ -40,13 +40,17 @@ struct OrchardFront:View {
                 }
                 if s.level<30 {
                     let current=CottageCatalogue.growth[s.level-1],next=CottageCatalogue.growth[s.level]
-                    let value=s.hasPC ? Int(Double(s.personalStats.field("stageGrowth")) ?? Double(s.growth)):s.growth
-                    ProgressView(value:Double(min(next-current,max(0,value-current))),total:Double(next-current)).tint(.mint)
+                    let value=s.displayScore/100
+                    ProgressView(value:min(Double(next-current),max(0,Double(s.displayScore)/100-Double(current))),total:Double(next-current)).tint(.mint)
                     Text(value>=next ? "먹이를 주면 성장합니다.":"\(CottageCatalogue.names[s.level])까지 \(next-value) 남음").foregroundStyle(.secondary).font(.footnote)
                     if explanation{LabeledContent("이번 단계",value:"\(max(0,value-current)) / \(next-current)").font(.footnote)}
                 }
                 if explanation {
                     LabeledContent("누적 성장",value:"\(s.growth)").font(.footnote)
+                    if !s.hasPC {
+                        LabeledContent("오늘의 집중 보너스",value:"+\(s.personalStats.number("practiceToday"))").font(.footnote)
+                        LabeledContent("이번 주 30분 이상",value:"\(s.personalStats.number("practiceDays"))일").font(.footnote)
+                    }
                     LabeledContent("소꿉집 보너스",value:"\(s.bonus(store.catalog).formatted())%").font(.footnote)
                 }
             }.cottagePanel()

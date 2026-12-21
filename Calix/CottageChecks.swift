@@ -48,6 +48,13 @@ enum CottageChecks {
         ledger.awardFocus(entries,c);let materials=ledger.minerals
         ledger.awardFocus(entries,c)
         guard ledger.minerals==materials,ledger.boxes==2,ledger.points==7,ledger.level==1 else{throw Fail.materials}
+        guard ledger.displayScore==4600 else{throw Fail.economy}
+        try ledger.localCare("water",1,c:c)
+        guard ledger.level==1 else{throw Fail.economy}
+        try ledger.localCare("feed",1,c:c)
+        guard ledger.level==2,ledger.displayScore==5200 else{throw Fail.economy}
+        let rewards=Cottage.practice(["2026-12-14":1800,"2026-12-15":1800,"2026-12-16":1800,"2026-12-17":1800,"2026-12-20":3600,"2026-12-21":600],through:"2026-12-21")
+        guard rewards.earned==228,rewards.today==8,rewards.days==0 else{throw Fail.economy}
         var live=StudyDeskData()
         let rows:DeskRow=["workshop":.map(["version":.whole(1),"turn":.text(demo.roll)]),"assistant_homes":.map(["boxes":.whole(2)])]
         live.receiveCottage(rows)
@@ -56,7 +63,20 @@ enum CottageChecks {
         live.save("room",row)
         live.receiveCottage(rows)
         guard live.connectedRoom?.name=="단풍",live.connectedRoom?.roll==local.roll else{throw Fail.queued}
-        guard AssistantPass.derive("incorrect-input")==nil else {throw Fail.restore}
+        var staged=rows
+        staged["rewards"] = .map(["balance":.whole(4),"pets_left":.whole(3),"growth":.whole(0)])
+        var linked=StudyDeskData()
+        linked.save("room",row)
+        linked.save("care",["id":.text("sample-feed"),"action":.text("feed"),"count":.whole(3),"sequence":.whole(2),"who":.text("clone")])
+        linked.receiveCottage(staged)
+        guard linked.connectedRoom?.points==1,linked.connectedRoom?.serial==2,linked.connectedRoom?.roll==local.roll,
+              linked.connectedRoom?.name=="단풍" else{throw Fail.queued}
+        linked.receiveCottage(staged)
+        guard linked.connectedRoom?.points==1,linked.connectedRoom?.serial==2 else{throw Fail.queued}
+        linked.save("care",["id":.text("overdraw"),"action":.text("feed"),"count":.whole(3),"sequence":.whole(3)])
+        linked.receiveCottage(staged)
+        guard linked.connectedRoom?.points==1,linked.conflicts["care/overdraw"] != nil else{throw Fail.queued}
+        try AssistantPass.validate()
         var both=demo
         both.name="클로네";both.affinity=34;both.room.lighting="night"
         let shared=both.owned
@@ -73,6 +93,10 @@ enum CottageChecks {
         paired.companionID="gana"
         paired.receiveCottage(["workshop":.map(sample),"assistant_homes":.map(["boxes":.whole(5)])])
         guard paired.connectedRoom?.who=="gana",paired.connectedRoom?.affinity==23,paired.connectedRoom?.boxes==5 else{throw Fail.queued}
+        var home=display(c)
+        let boost=home.bonus(c)
+        home.select("gana")
+        guard boost>0,home.bonus(c)==boost else{throw Fail.economy}
         var gate=Cottage()
         gate.level=30
         let incomplete:DeskValue = .map(["key":.text("care"),"value":.whole(39),"target":.whole(40)])

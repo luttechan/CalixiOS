@@ -22,7 +22,7 @@ struct CalixApp: App {
                 #endif
                 .onOpenURL { url in
                     guard !library.locked,!library.unavailable,library.data.preferences.hasSchoolProfile else {return}
-                    if url.isFileURL,url.pathExtension.lowercased()=="pdf" {pair=PairRoute(code:"",document:url);return}
+                    if BoundText.handles(url) {pair=PairRoute(code:"",document:url);return}
                     guard
                           ((url.scheme == "calix-vesper" && url.host == "open" && ["/planner","/calendar","/study"].contains(url.path)) || (try? AuroraPairing(url.absoluteString)) != nil) else { return }
                     pair = PairRoute(code: url.absoluteString)
@@ -74,6 +74,7 @@ enum CalixScreenshot {
             try AcademicChecks.test()
             try LabChecks.test()
             try StudioChecks.test()
+            try TextChecks.test()
             try CottageChecks.test()
             try ExamChecks.test()
             let snapshot = try CanvasSnapshot.decode(fixture)
@@ -474,7 +475,7 @@ enum CalixScreenshot {
         case "deadlines", "deadlines-light", "deadlines-large": 1
         case "calendar": 2
         case "courses": 3
-        case "more", "aurora-link", "timetable", "checklist", "grades", "study", "settings", "syncing", "attendance", "journal", "secret", "desk", "trends", "exam", "papers", "interpreter", "editor", "review", "pdfindex", "orchard", "cloud", "cottage", "garden", "atelier", "interior", "loot", "cottage-map", "craft", "forge", "souvenir", "assistant-choice", "cocoa", "paper-setup", "sitting", "omr", "lab-map", "lab-note", "plans", "scholar", "diet", "remedy", "month", "card", "petcard", "clock", "studying", "rest", "radio": 4
+        case "more", "aurora-link", "timetable", "checklist", "grades", "study", "settings", "syncing", "attendance", "journal", "secret", "desk", "trends", "exam", "papers", "epub", "interpreter", "editor", "review", "pdfindex", "orchard", "cloud", "cottage", "garden", "atelier", "interior", "loot", "cottage-map", "craft", "forge", "souvenir", "assistant-choice", "cocoa", "paper-setup", "sitting", "omr", "lab-map", "lab-note", "plans", "scholar", "diet", "remedy", "month", "card", "petcard", "clock", "studying", "rest", "radio": 4
         default: 0
         }
     }

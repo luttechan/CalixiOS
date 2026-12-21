@@ -4,15 +4,17 @@ import CommonCrypto
 import CryptoKit
 import Security
 
-enum AssistantPass {
-    private static let salt="8eKgaeUkKnkS5SbBZ4lvQYzHdYA="
-    static let publicID="WJjS91e0MKwnmUDLXTQVT36hXWDsKG+c7UTbN55e60Y="
-    private static var key:[String:Any]{
+private struct AssistantCredential {
+    private let salt="8eKgaeUkKnkS5SbBZ4lvQYzHdYA="
+    let account:String
+    let publicID:String
+    init(account:String,publicID:String){self.account=account;self.publicID=publicID}
+    private var key:[String:Any]{
         [kSecClass as String:kSecClassGenericPassword,
          kSecAttrService as String:(Bundle.main.bundleIdentifier ?? "Calix")+".character-choice",
-         kSecAttrAccount as String:"secondary-assistant-v1"]
+         kSecAttrAccount as String:account]
     }
-    static func resident()->Curve25519.Signing.PrivateKey? {
+    func resident()->Curve25519.Signing.PrivateKey? {
         var q=key
         q[kSecReturnData as String]=true;q[kSecMatchLimit as String]=kSecMatchLimitOne
         var result:CFTypeRef?
@@ -22,7 +24,7 @@ enum AssistantPass {
               privateKey.publicKey.rawRepresentation.base64EncodedString()==publicID else{return nil}
         return privateKey
     }
-    static func derive(_ attempt:String)->Curve25519.Signing.PrivateKey? {
+    func derive(_ attempt:String)->Curve25519.Signing.PrivateKey? {
         guard (6...64).contains(attempt.utf8.count),let saltBytes=Data(base64Encoded:salt) else{return nil}
         var bytes=[UInt8](repeating:0,count:32)
         let count=attempt.utf8.count
@@ -35,7 +37,7 @@ enum AssistantPass {
               value.publicKey.rawRepresentation.base64EncodedString()==publicID else{return nil}
         return value
     }
-    static func unlock(_ attempt:String)->Int {
+    func unlock(_ attempt:String)->Int {
         guard let k=derive(attempt) else{return 0}
         if resident() != nil {return 1}
         var q=key
@@ -48,12 +50,38 @@ enum AssistantPass {
         }
         return status==errSecSuccess ? 1:-1
     }
-    static func receipt(_ row:DeskRow)->DeskValue? {
+    func receipt(_ row:DeskRow)->DeskValue? {
         let message=["vesper-companion-v1",row.field("turn"),row.field("id"),row.field("action")].joined(separator:"|")
         guard let key=resident(),let signature=try? key.signature(for:Data(message.utf8)) else{return nil}
         return .text(signature.base64EncodedString())
     }
-    static func clear(){SecItemDelete(key as CFDictionary)}
+    func clear(){SecItemDelete(key as CFDictionary)}
+}
+
+enum AssistantPass {
+    private static let device=AssistantCredential(account:"secondary-assistant-v1",publicID:"WJjS91e0MKwnmUDLXTQVT36hXWDsKG+c7UTbN55e60Y=")
+    static func resident()->Curve25519.Signing.PrivateKey? { device.resident() }
+    static func unlock(_ attempt:String)->Int { device.unlock(attempt) }
+    static func receipt(_ row:DeskRow)->DeskValue? { device.receipt(row) }
+    static func clear(){device.clear()}
+    #if DEBUG
+    static func validate()throws{
+        let test=AssistantCredential(account:"calix-credential-fixture",publicID:"feucDhI87h+N+wkHdXBaXcNgRJnwX45mgURJBh0sUwU=")
+        test.clear()
+        defer{test.clear()}
+        let order:DeskRow=["turn":.text("mobile"),"action":.text("name"),"id":.text("sample")]
+        guard device.derive("incorrect-input")==nil,test.resident()==nil,
+              test.unlock("wrong-code")==0,test.resident()==nil,
+              test.unlock("VESPER-TEST-UNLOCK")==1,test.unlock("VESPER-TEST-UNLOCK")==1,
+              let key=test.resident(),let signature=test.receipt(order)?.string,
+              let proof=Data(base64Encoded:signature),
+              key.publicKey.isValidSignature(proof,for:Data("vesper-companion-v1|mobile|sample|name".utf8)),
+              !key.publicKey.isValidSignature(proof,for:Data("vesper-companion-v1|other|sample|name".utf8))
+        else{throw ExchangeIssue.key}
+        test.clear()
+        guard test.resident()==nil else{throw ExchangeIssue.key}
+    }
+    #endif
 }
 
 struct CottageProfile:Codable {
@@ -120,9 +148,11 @@ struct AssistantChoice:View {
                         SecureField("히든 코드",text:$pass)
                             .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.asciiCapable).focused($input)
                             .onSubmit{accept()}.submitLabel(.done)
+                            .disabled(working)
+                            .task{input=true}
                         Button {accept()}label:{if working {ProgressView()}else{Text("확인")}}.disabled(working || pass.isEmpty)
                     } else {
-                        Button {newCode=true;input=true} label:{Label("히든 코드 입력",systemImage:"key")}
+                        Button {newCode=true} label:{Label("히든 코드 입력",systemImage:"key")}
                     }
                 }
             }
@@ -164,7 +194,7 @@ struct AssistantChoice:View {
             let result=await Task.detached(priority:.userInitiated){AssistantPass.unlock(inputValue)}.value
             working=false
             if result==1 {unlocked=true;choose("gana");if status.isEmpty{status="가나를 선택했습니다."}}
-            else{status=result==0 ? "코드가 일치하지 않습니다.":"기기에 저장할 수 없습니다."}
+            else{input=true;status=result==0 ? "코드가 일치하지 않습니다.":"기기에 저장할 수 없습니다."}
         }
     }
 }

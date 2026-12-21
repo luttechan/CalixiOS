@@ -150,6 +150,8 @@ struct ReaderBook:Codable,Identifiable {
     var studyIDs:Set<UUID> = []
     var paperID:String?
     var estimated:Bool?
+    var textFormat:String?
+    var textAnchor:TextAnchor?
 }
 struct ReaderShelf:Codable {
     var books:[String:ReaderBook] = [:]
@@ -177,7 +179,7 @@ struct ReaderBytes {
     static func eraseCopies(){
         guard let root=try? FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,appropriateFor:nil,create:false),
               let files=try? FileManager.default.contentsOfDirectory(at:root.appendingPathComponent("Interpreter",isDirectory:true),includingPropertiesForKeys:nil) else{return}
-        for url in files where url.pathExtension=="pdf" {
+        for url in files where url.pathExtension=="pdf" || BoundText.formats.contains(url.pathExtension) {
             let key=url.deletingPathExtension().lastPathComponent
             if key.count==64 && key.allSatisfy(\.isHexDigit){try? FileManager.default.removeItem(at:url)}
         }
@@ -185,17 +187,20 @@ struct ReaderBytes {
     let data:Data
     let title:String
     let hash:String
+    var bound:BoundText?
     init(data:Data,title:String) {
         self.data=data;self.title=title
         hash=SHA256.hash(data:data).map{String(format:"%02x",$0)}.joined()
     }
-    static func file(_ hash:String) throws -> URL {
+    static func file(_ hash:String,format:String?=nil) throws -> URL {
+        let ext=format ?? "pdf"
+        guard ext=="pdf" || BoundText.formats.contains(ext) else{throw StudioIssue.invalid}
         guard hash.count==64,hash.allSatisfy(\.isHexDigit) else {throw StudioIssue.invalid}
         var dir=try FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,appropriateFor:nil,create:true)
             .appendingPathComponent("Interpreter",isDirectory:true)
         try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
         var attr=URLResourceValues();attr.isExcludedFromBackup=true;try dir.setResourceValues(attr)
-        return dir.appendingPathComponent(hash+".pdf")
+        return dir.appendingPathComponent(hash+"."+ext)
     }
     static func read(_ url:URL, matching expected:String? = nil) throws -> Self {
         let scoped=url.startAccessingSecurityScopedResource()
@@ -203,22 +208,27 @@ struct ReaderBytes {
         let info=try url.resourceValues(forKeys:[.isRegularFileKey,.fileSizeKey,.isSymbolicLinkKey])
         guard url.isFileURL, info.isRegularFile==true,info.isSymbolicLink != true else {throw StudioIssue.invalid}
         guard let size=info.fileSize,size>0,size<=512*1024*1024 else {throw StudioIssue.tooLarge}
+        let ext=url.pathExtension.lowercased()
+        guard ext=="pdf" || BoundText.formats.contains(ext) else{throw StudioIssue.invalid}
+        if ext != "pdf" && size>64*1024*1024 {throw StudioIssue.tooLarge}
         let raw=try Data(contentsOf:url,options:.mappedIfSafe)
         guard raw.count==size else {throw StudioIssue.invalid}
-        let source=Self(data:raw,title:url.deletingPathExtension().lastPathComponent)
+        var source=Self(data:raw,title:url.deletingPathExtension().lastPathComponent)
         if let expected,source.hash != expected {throw StudioIssue.conflict}
+        if ext != "pdf"{source.bound=try BoundText.bind(raw,format:ext,title:source.title)}
         return source
     }
     func store() throws {
-        let path=try Self.file(hash)
+        let path=try Self.file(hash,format:bound?.format)
         if FileManager.default.fileExists(atPath:path.path),
            let existing=try? Data(contentsOf:path,options:.mappedIfSafe),existing==data {return}
         try data.write(to:path,options:[.atomic,.completeFileProtection])
     }
     func document(_ password:String = "") throws -> PDFDocument {
-        guard let doc=PDFDocument(data:data) else {throw StudioIssue.invalid}
+        guard let doc=PDFDocument(data:bound?.paper ?? data) else {throw StudioIssue.invalid}
         if doc.isLocked && (password.isEmpty || !doc.unlock(withPassword:password)) {throw StudioIssue.password}
         guard (1...20_000).contains(doc.pageCount),doc.page(at:0) != nil else {throw StudioIssue.invalid}
+        bound?.addOutline(doc)
         return doc
     }
 }

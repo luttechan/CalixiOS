@@ -11,6 +11,24 @@ struct RoomChange {
     }
 }
 extension Cottage {
+    static func practice(_ totals:[String:Int],through today:String)->(earned:Int,today:Int,days:Int){
+        var earned=0,current=0,weeks=[Int:Int]()
+        let cal=StudyZone.calendar
+        func week(_ key:String)->Int? {
+            let values=key.split(separator:"-").compactMap{Int($0)}
+            guard values.count==3,let date=cal.date(from:DateComponents(year:values[0],month:values[1],day:values[2])) else{return nil}
+            let offset=(cal.component(.weekday,from:date)+5)%7
+            return Int(date.timeIntervalSince1970)-offset*86400
+        }
+        for (date,seconds) in totals where date<=today && seconds>=600{
+            let daily=8+(seconds>=1800 ? 12:0)+(seconds>=3600 ? 20:0)
+            earned+=daily
+            if date==today{current=daily}
+            if seconds>=1800,let key=week(date){weeks[key,default:0]+=1}
+        }
+        for days in weeks.values where days>=3 {earned+=days>=5 ? 100:30}
+        return (earned,current,week(today).flatMap{weeks[$0]} ?? 0)
+    }
     mutating func awardFocus(_ sessions:[CalixFocusRecord],_ c:CottageCatalogue) {
         guard !hasPC else{return}
         var totals=[String:Int]()
@@ -32,6 +50,11 @@ extension Cottage {
                 counted.insert(record.id)
             }
         }
+        let practice=Self.practice(totals,through:today)
+        let old=personalStats.number("practicePaid")
+        let practiceDelta=max(0,practice.earned-old)
+        personalStats["practiceToday"] = .whole(practice.today)
+        personalStats["practiceDays"] = .whole(practice.days)
         let units=total/600
         let credited=totalCredited/600
         func studyScore(_ n:Int)->Int {
@@ -41,7 +64,8 @@ extension Cottage {
         if total>=totalCredited {
             points+=units-credited
             boxes+=total/1800-totalCredited/1800
-            let score=personalStats.number("score")+studyScore(units)-studyScore(credited)
+            let score=personalStats.number("score")+studyScore(units)-studyScore(credited)+practiceDelta*100
+            personalStats["practicePaid"] = .whole(old+practiceDelta)
             personalStats["score"] = .whole(score)
             growth=score/100
             totalCredited=total
@@ -90,7 +114,8 @@ extension Cottage {
         growth=score/100
         personalStats["care"] = .whole(personalStats.number("care")+1)
         if command=="feed" {
-            let rank=CottageCatalogue.growth.prefix(while:{$0<=growth}).count
+            let penalty=Int(((Double(personalStats.field("growth_penalty")) ?? 0)*100).rounded())
+            let rank=CottageCatalogue.growth.prefix(while:{$0*100<=displayScore+penalty}).count
             level=max(level,min(level<20 ? 20:30,rank))
             stats["fruit"] = .whole(level)
         }
@@ -237,11 +262,26 @@ extension StudyDeskData {
         guard var updated=Cottage(snapshot),let c=CottageCatalogue.shared else {connectedRoom=nil;return}
         updated.loadSecondary(snapshot)
         let visible=companionID ?? updated.who
-        let queue=edits.filter{$0.value.kind=="room"}.sorted{($0.value.value?.number("sequence") ?? 0)<($1.value.value?.number("sequence") ?? 0)}
+        let queue=edits.filter{$0.value.kind=="room" || $0.value.kind=="care"}.sorted{a,b in
+            let first=Int(a.value.value?.field("sequence") ?? "") ?? Int.max
+            let second=Int(b.value.value?.field("sequence") ?? "") ?? Int.max
+            return first==second ? a.key<b.key:first<second
+        }
         for (key,entry) in queue {
             guard let row=entry.value else{continue}
             var draft=updated
             draft.select(row.field("who"))
+            if entry.kind=="care"{
+                let qty=row.number("count")
+                guard (1...1_000_000).contains(qty),
+                      (row.field("action")=="feed" || qty==1),
+                      (try? draft.localCare(row.field("action"),qty,c:c)) != nil else {
+                    conflicts[key]=entry;edits[key]=nil;continue
+                }
+                draft.serial=max(updated.serial+1,row.number("sequence"))
+                updated=draft
+                continue
+            }
             guard draft.who==row.field("who"),draft.roll==row.field("turn"),
                   let replay=try? draft.command(RoomChange(row.field("action"),row.subtree("item")),c:c,day:row.field("day")),
                   replay.0["expect"]==row["expect"] else {
@@ -271,7 +311,7 @@ extension StudyDeskData {
     var preview:FurnishedRoom?
     var current:FurnishedRoom {preview ?? state.room}
     var local:Bool{!state.hasPC}
-    var pending:Int {library.desk.edits.values.filter{$0.kind=="room"}.count}
+    var pending:Int {library.desk.edits.values.filter{$0.kind=="room" || $0.kind=="care"}.count}
     var day:String{deskDate(.now)}
     init(_ library:CalixLibrary,_ catalog:CottageCatalogue) {
         self.library=library;self.catalog=catalog;self.state=Cottage()
@@ -286,8 +326,10 @@ extension StudyDeskData {
         let hasPack=desk.records.subtree("workshop")["who"].string=="gana"
         input.select(wantsGana && (hasPack || AssistantPass.resident() != nil) ? "gana":"clone")
         if !input.hasPC {
+            let previousDay=input.personalStats.field("today")
+            let previousBonus=input.personalStats.number("practicePaid")
             input.awardFocus(library.data.focusHistory,catalog)
-            if input.totalCredited>0 && input.totalCredited != library.desk.localRoom?.totalCredited {
+            if previousDay != day || previousBonus != input.personalStats.number("practicePaid") || input.totalCredited != library.desk.localRoom?.totalCredited {
                 library.revise{$0.localRoom=input}
             }
         }
@@ -320,11 +362,14 @@ extension StudyDeskData {
     @discardableResult func care(_ action:String,count:Int=1)->Bool {
         do {
             var draft=state
+            guard !draft.hasPC || pending<2500 else{throw RoomIssue.full}
+            guard (1...1_000_000).contains(count),action=="feed" || count==1 else{throw RoomIssue.amount}
             try draft.localCare(action,count,c:catalog)
+            if draft.hasPC{draft.serial+=1}
             guard library.revise({desk in
                 if draft.hasPC {
                     desk.connectedRoom=draft
-                    desk.save("care",["id":.text(deskID()),"action":.text(action),"count":.whole(count),"day":.text(day)])
+                    desk.save("care",["id":.text(deskID()),"action":.text(action),"count":.whole(count),"day":.text(day),"who":.text(draft.who),"sequence":.whole(draft.serial)])
                 } else {desk.localRoom=draft}
             }) else{throw RoomIssue.save}
             state=draft;haptic+=1;reaction=FriendBeat(action:action,variant:selectedFood);return true

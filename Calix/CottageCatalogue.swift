@@ -269,8 +269,17 @@ struct Cottage:Codable {
         return false
     }
     func equipped(_ part:String)->String? {room.pieces[part] ?? gear[part]}
+    var displayScore:Int{
+        let score=personalStats["score"]==nil ? growth*100:personalStats.number("score")
+        return max(0,score+Int(((Double(personalStats.field("tierCredit")) ?? 0)*100).rounded()))
+    }
     func bonus(_ c:CottageCatalogue)->Double {
-        let entries=room.pieces.values.compactMap{c.item($0)}
+        let current=roomBonus(room,c)
+        if let other=secondary {return max(current,roomBonus(other.room,c))}
+        return current
+    }
+    func roomBonus(_ layout:FurnishedRoom,_ c:CottageCatalogue)->Double {
+        let entries=layout.pieces.values.compactMap{c.item($0)}
         let value=entries.reduce(0){$0+($1.level+1)*2}
         var grouped=[String:Int]()
         for item in entries where ["craft","space","region"].contains(item.condition) {
@@ -282,7 +291,7 @@ struct Cottage:Codable {
         let variety=entries.filter{(slots[$0.slot]?.count ?? 0)>=5}.count*2
         let base=value+(entries.count==4 ? 6:0)+(matching==4 ? 8:matching>1 ? 4:0)+variety
         var star=0
-        for (slot,amount) in c.bonuses {star+=amount*(levels[equipped(slot) ?? ""] ?? 0)}
+        for (slot,amount) in c.bonuses {star+=amount*(levels[layout.pieces[slot] ?? gear[slot] ?? ""] ?? 0)}
         return Double(min(40,base))+Double(star)/10
     }
 }

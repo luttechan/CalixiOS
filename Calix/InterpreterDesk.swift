@@ -66,7 +66,7 @@ struct InterpreterDesk:View {
     }
     private func resume(_ entry:ReaderBook) {
         expected=entry.id
-        if let url=try? ReaderBytes.file(entry.id),FileManager.default.fileExists(atPath:url.path) {open(url,match:entry.id)}
+        if let url=try? ReaderBytes.file(entry.id,format:entry.textFormat),FileManager.default.fileExists(atPath:url.path) {open(url,match:entry.id)}
         else {issue=StudioIssue.absent.rawValue;openPicker=true}
     }
     private func remove(_ entry:ReaderBook) {
@@ -74,7 +74,7 @@ struct InterpreterDesk:View {
             data.readerShelf?.books.removeValue(forKey:entry.id)
         }) else {issue=StudioIssue.store.rawValue;return}
         do {
-            let url=try ReaderBytes.file(entry.id)
+            let url=try ReaderBytes.file(entry.id,format:entry.textFormat)
             if FileManager.default.fileExists(atPath:url.path){try FileManager.default.removeItem(at:url)}
         } catch {issue="서재에서 삭제했지만 기기 사본을 지우지 못했습니다."}
     }
@@ -91,8 +91,8 @@ struct InterpreterDesk:View {
             guard !started else{return}
             started=true
             #if DEBUG
-            if let test=CalixScreenshot.page,["interpreter","editor","review","pdfindex"].contains(test),
-               let sample=try? ReaderSession(library,StudioChecks.sample("Research notes",count:12)) {
+            if let test=CalixScreenshot.page,["interpreter","editor","review","pdfindex","epub"].contains(test),
+               let sample=try? ReaderSession(library,test=="epub" ? TextChecks.example():StudioChecks.sample("Research notes",count:12)) {
                 session=sample
                 try? await Task.sleep(for:.milliseconds(440))
                 if test=="editor" {sample.openPanel = .tools}
@@ -153,7 +153,7 @@ struct InterpreterDesk:View {
                         Image(systemName:"doc.badge.plus").font(.title).foregroundStyle(.mint)
                         VStack(alignment:.leading,spacing:6) {
                             Text(paperID==nil ? "문서 열기":"논문에 PDF 연결").font(.headline)
-                            Text("파일에서 선택").font(.subheadline).foregroundStyle(.secondary)
+                            Text(paperID==nil ? "PDF, EPUB, DOCX, TXT":"파일에서 선택").font(.subheadline).foregroundStyle(.secondary)
                         }
                         Spacer()
                         Image(systemName:"chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary)
@@ -172,7 +172,10 @@ struct InterpreterDesk:View {
                     ForEach(entries){entry in
                         Button {resume(entry)} label:{
                             HStack(spacing:14) {
-                                Image(systemName:"doc.text").font(.title2).foregroundStyle(.mint)
+                                Group{
+                                    if let type=entry.textFormat{Text(type.uppercased()).font(.caption2.bold()).minimumScaleFactor(0.75).lineLimit(1)}
+                                    else{Image(systemName:"doc.text").font(.title2)}
+                                }.foregroundStyle(.mint)
                                     .frame(width:48,height:64).background(.mint.opacity(0.1),in:.rect(cornerRadius:9))
                                 VStack(alignment:.leading,spacing:6) {
                                     Text(entry.title).font(.headline).lineLimit(2)
@@ -192,7 +195,7 @@ struct InterpreterDesk:View {
                 }
             } else if !query.isEmpty {ContentUnavailableView.search(text:query)}
             else {
-                ContentUnavailableView("서재",systemImage:"books.vertical",description:Text("PDF를 열거나 이곳으로 드래그하세요."))
+                ContentUnavailableView("서재",systemImage:"books.vertical",description:Text("문서를 이곳으로 드래그하세요."))
                     .listRowBackground(Color.clear)
             }
         }.studySurface().navigationTitle("Interpreter").searchable(text:$query,prompt:"문서 제목")
@@ -203,12 +206,12 @@ struct InterpreterDesk:View {
                     .padding(28).background(.regularMaterial,in:.rect(cornerRadius:20))
             }
         }
-        .fileImporter(isPresented:$openPicker,allowedContentTypes:[.pdf]) {result in
+        .fileImporter(isPresented:$openPicker,allowedContentTypes:paperID==nil ? BoundText.supported:[.pdf]) {result in
             switch result {case .success(let url):open(url,match:expected)
-            case .failure(let error):issue=error.localizedDescription}
+            case .failure(let error):if (error as NSError).code != NSUserCancelledError{issue="파일을 열지 못했습니다."}}
         }
         .dropDestination(for:URL.self) {urls,_ in
-            guard !loading,let url=urls.first,url.isFileURL,url.pathExtension.lowercased()=="pdf" else{return false}
+            guard !loading,let url=urls.first,BoundText.handles(url),paperID==nil || url.pathExtension.lowercased()=="pdf" else{return false}
             open(url);return true
         }
         .alert("PDF 암호",isPresented:$prompt){

@@ -35,11 +35,14 @@ import Translation
         self.library=library
         let pdf=try bytes.document(password)
         var entry=library.data.readerShelf?.books[bytes.hash] ?? ReaderBook(id:bytes.hash,title:bytes.title,count:pdf.pageCount)
+        entry.count=pdf.pageCount
+        entry.textFormat=bytes.bound?.format
         entry.lastOpened=Date()
         entry.visits=(entry.visits ?? 0)+1
         if let paper {entry.paperID=paper}
         entry.page = min(max(0,entry.page),pdf.pageCount-1)
-        let points=library.data.readerShelf?.points[bytes.hash] ?? []
+        if let anchor=entry.textAnchor,let page=bytes.bound?.page(for:anchor){entry.page=page}
+        let points=bytes.bound==nil ? library.data.readerShelf?.points[bytes.hash] ?? []:[]
         if points.count==1,let p=points.first,p.pageIndex<pdf.pageCount {entry.page=p.pageIndex;entry.offset=p.offset}
         self.conflict=points.count>1
         self.book=entry
@@ -109,11 +112,12 @@ import Translation
     }
     func persist(resolve:Bool=false) {
         source.marks=book.marks
+        book.textAnchor=source.bytes.bound?.anchor(page:book.page)
         dirty = !library.update { data in
             var shelf=data.readerShelf ?? ReaderShelf()
             shelf.books[book.id]=book
             let prev=shelf.points[book.id] ?? []
-            if resolve || (prev.count<2 && (prev.first?.pageIndex != book.page || prev.first?.offset != book.offset)) {
+            if book.textFormat==nil && (resolve || (prev.count<2 && (prev.first?.pageIndex != book.page || prev.first?.offset != book.offset))) {
                 shelf.points[book.id]=[ReadingPoint.advance(from:prev,page:book.page,offset:book.offset)]
             }
             data.readerShelf=shelf
