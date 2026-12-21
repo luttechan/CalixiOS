@@ -18,6 +18,12 @@ struct CalixMore: View {
         case "attendance": CalixAttendanceList(library: library)
         case "journal": CalixDiary(library: library, secret: false)
         case "secret": CalixDiary(library: library, secret: true)
+        case "desk": StudyDesk(library: library)
+        case "trends": StudyTrends(library: library)
+        case "exam": ExamDesk(library: library)
+        case "papers": PaperDesk(library: library)
+        case "orchard": OrchardDesk(library: library)
+        case "cloud": MobileCloudView(library: library)
         case "study": CalixStudy(library: library)
         case "settings": CalixSettings(library: library)
         case "syncing": CampusSyncPreview()
@@ -312,7 +318,7 @@ private struct JournalTextArea: UIViewRepresentable {
     }
 }
 
-private struct CalixStudy: View {
+struct CalixStudy: View {
     let library: CalixLibrary
     @Environment(\.locale) private var locale
     @Environment(\.vesperTheme) private var theme
@@ -543,7 +549,12 @@ private struct CalixSettings: View {
     }
 
     private var notificationSection: some View {
+        Section("위젯") {
+            Toggle("오늘의 학습 요약",isOn:optionalSetting(\.widgetSummary, default:false)).disabled(library.data.preferences.lockOnBackground)
+            if library.data.preferences.lockOnBackground { Text("앱 잠금 중에는 위젯 내용이 숨겨집니다.").font(.footnote).foregroundStyle(.secondary) }
+        }
         Section("알림") {
+            Toggle("계획 시작 및 시험 종료",isOn:Binding(get:{library.data.preferences.studyAlerts == true},set:{on in Task {await library.setStudyAlerts(on)}}))
             Toggle("마감 알림", isOn: Binding(get: { library.data.preferences.notify }, set: { enabled in Task { await library.setReminders(enabled) } }))
                 .tint(theme.accent)
             if library.data.preferences.notify {

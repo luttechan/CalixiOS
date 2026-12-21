@@ -299,3 +299,24 @@ struct MobileCloudView: View {
         }
     }
 }
+
+#if DEBUG
+extension MobileExchange {
+    @MainActor static func testFixture() throws {
+        // Synthetic Aurora fixture. No network or account required.
+        let owner = "11111111-1111-1111-1111-111111111111"
+        let secret = try key("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8")
+        let incoming = try open("AE08AZMLd98x1IeJb2/S/83AQImiqXc9+p6j9vLa6HpFXCtjZQh1KE1lQ1pIzX3f+LK7z/qtoBctW+Z5+OtWrXBM7U1SNZsaThwNSBRtP2P2taXis43eCHkOVHIKoY7l1Lq8bVV8Uypst5foKH921D22i/tuFpb8CnRPesKe2731sya6rkkZaJ9lJKJGLdx6NRMsLOhOvGtPJwaYb32i9YOwGkmUJg7gEEkaj+m22KC9bBxmIv3xgxvX+wcxE6QcxGkkuKjcquRxvuoOv1U4Feo3YoVDdk5kfr2eanZ7DdfEDnezvt6nQjP3U9ausSWXe2lgtWsXIXt8Ra3e2dEbk+UBpRU=",key:secret,owner:owner,revision:1)
+        var desk = StudyDeskData()
+        desk.receive(incoming,account:owner,revision:1)
+        guard var row = desk.items("memo").first,row.field("text") == "연습" else {throw ExchangeIssue.key}
+        row["text"] = .text("회신")
+        desk.save("memo",row)
+        let offer = AuroraWorkspace.offer(CalixData(),AuroraLinkState(workspace:incoming.workspace),receipt:"sample",name:"Vesper",includeMedia:false)
+        let reply = MobileReply(workspace:incoming.workspace,offer:offer,edits:Array(desk.edits.values))
+        let encrypted = try AES.GCM.seal(JSONEncoder().encode(reply),using:secret,authenticating:aad(owner,"vesper",2))
+        guard let body = encrypted.combined else {throw ExchangeIssue.key}
+        try body.base64EncodedString().write(to:URL.documentsDirectory.appendingPathComponent("test-reply.txt"),atomically:true,encoding:.utf8)
+    }
+}
+#endif

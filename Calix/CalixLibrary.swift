@@ -1,3 +1,4 @@
+import WidgetKit
 import CryptoKit
 import Foundation
 import LocalAuthentication
@@ -175,6 +176,8 @@ enum CalixTheme: String, Codable, Identifiable, CaseIterable {
 }
 
 struct CalixPreferences: Codable {
+    var widgetSummary: Bool?
+    var studyAlerts: Bool?
     var nickname = ""
     var department: String?
     var studentNumber: String?
@@ -293,6 +296,7 @@ final class CalixLibrary {
     var locked = false
     var issue: String?
     private let vault = CalixDisk()
+    private var studyUpdate: Task<Void,Never>?
     private var notificationUpdate: Task<Void, Never>?
 
     init() {
@@ -307,6 +311,8 @@ final class CalixLibrary {
             data = try vault.load()
             locked = data.preferences.lockOnBackground
             unavailable = false
+            publishWidget()
+            scheduleStudyAlerts()
         } catch {
             unavailable = true
             issue = "저장한 데이터를 열지 못했습니다. 기기 잠금을 해제하고 다시 시도하세요."
@@ -333,6 +339,8 @@ final class CalixLibrary {
                 UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["calix.focus.\(focus.id)"])
             }
             data = updated
+            publishWidget()
+            scheduleStudyAlerts()
             if schedulesChanged { refreshReminders() }
             return true
         } catch {
@@ -356,6 +364,7 @@ final class CalixLibrary {
     }
 
     func startFocus(seconds: Int?) {
+        guard desk.examStart == nil, data.focus == nil else {issue = "진행 중인 학습을 먼저 종료하세요.";return}
         let focus = CalixFocus(seconds: seconds)
         guard update({ $0.focus = focus }), let seconds else { return }
         let sound = data.preferences.notifySound
@@ -437,7 +446,7 @@ final class CalixLibrary {
                 guard !Task.isCancelled else { return }
                 let content = UNMutableNotificationContent()
                 content.title = urgent ? "긴급 마감" : "마감 알림"
-                content.body = event.title
+                content.body = preferences.lockOnBackground ? "마감 시간 확인" : event.title
                 if data.preferences.notifySound { content.sound = .default }
                 let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, fire.timeIntervalSinceNow), repeats: false)
                 let id = prefix + rule + "." + event.id
@@ -493,5 +502,71 @@ private struct CalixDisk {
         request[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         guard SecItemAdd(request as CFDictionary, nil) == errSecSuccess else { throw CocoaError(.fileWriteNoPermission) }
         return key
+    }
+}
+
+
+extension CalixLibrary {
+    func publishWidget() {
+        guard let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier:"group.io.github.luttechan.calix.ios") else {return}
+        let target = dir.appendingPathComponent("today.json")
+        var summary = [String:Int]()
+        if !unavailable && data.preferences.widgetSummary == true && !data.preferences.lockOnBackground {
+            let calendar = Calendar.current
+            summary["updated"] = Int(Date().timeIntervalSince1970)
+            summary["seconds"] = data.focusHistory.filter{ calendar.isDateInToday($0.started) }.reduce(0){$0+$1.seconds}
+            summary["tasks"] = data.tasks.filter{!$0.done && $0.due.map(calendar.isDateInToday)==true}.count +
+                desk.items("block").filter{!$0.yes("done") && $0.field("day")==deskDate(.now)}.count
+            summary["events"] = data.events.filter{!$0.done && $0.due.map(calendar.isDateInToday)==true}.count
+            if let start = desk.examStart {summary["end"] = Int(start.timeIntervalSince1970)+desk.examDuration}
+            else if let end = data.focus?.endsAt {summary["end"] = Int(end.timeIntervalSince1970)}
+        }
+        guard let bytes = try? JSONSerialization.data(withJSONObject:summary,options:.sortedKeys),
+              (try? Data(contentsOf:target)) != bytes else {return}
+        do {
+            try bytes.write(to:target,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
+            WidgetCenter.shared.reloadTimelines(ofKind:"CalixToday")
+        } catch { if summary.isEmpty {try? FileManager.default.removeItem(at:target)} }
+    }
+    func scheduleStudyAlerts() {
+        studyUpdate?.cancel()
+        studyUpdate = Task {
+            let center = UNUserNotificationCenter.current()
+            let prefix = "calix.study."
+            let old = await center.pendingNotificationRequests()
+            guard !Task.isCancelled else {return}
+            center.removePendingNotificationRequests(withIdentifiers:old.map(\.identifier).filter{$0.hasPrefix(prefix)})
+            guard data.preferences.studyAlerts == true else {return}
+            var queue:[(Date,String,String)] = []
+            if let start = desk.examStart {
+                let end = start.addingTimeInterval(Double(desk.examDuration))
+                queue.append((end,"exam","시험 종료"))
+                if desk.examDuration > 600 {queue.append((end.addingTimeInterval(-300),"warning","시험 종료 5분 전"))}
+            }
+            let fmt = DateFormatter()
+            fmt.locale = Locale(identifier:"en_US_POSIX")
+            fmt.dateFormat = "yyyy-MM-dd HH:mm"
+            for row in desk.items("block") where !row.yes("done") && !row.field("at").isEmpty {
+                if let start = fmt.date(from:row.field("day")+" "+row.field("at")) {
+                    queue.append((start,row.field("id"),"학습 계획 시작"))
+                }
+            }
+            for (date,key,title) in queue.filter({$0.0.timeIntervalSinceNow > 1}).sorted(by:{$0.0<$1.0}).prefix(12) {
+                guard !Task.isCancelled else {return}
+                let content = UNMutableNotificationContent()
+                content.title = title
+                if data.preferences.notifySound {content.sound = .default}
+                let trigger = UNTimeIntervalNotificationTrigger(timeInterval:max(1,date.timeIntervalSinceNow),repeats:false)
+                try? await center.add(UNNotificationRequest(identifier:prefix+key,content:content,trigger:trigger))
+            }
+        }
+    }
+    func setStudyAlerts(_ on:Bool) async {
+        if on {
+            guard (try? await UNUserNotificationCenter.current().requestAuthorization(options:[.alert,.sound])) == true else {
+                issue = "iPhone 설정에서 Calix 알림을 허용하세요.";return
+            }
+        }
+        update { $0.preferences.studyAlerts = on }
     }
 }

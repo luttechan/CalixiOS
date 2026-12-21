@@ -4,6 +4,24 @@
 	classes = {};
 	objectVersion = 56;
 	objects = {
+ CB1100000000000000000001 = {isa = PBXNativeTarget; buildConfigurationList = CB1100000000000000000002; buildPhases = (CB1100000000000000000003,CB1100000000000000000004,CB1100000000000000000005); buildRules = (); dependencies = (); name = CalixToday; productName = CalixToday; productReference = CB1100000000000000000006; productType = "com.apple.product-type.app-extension"; };
+ CB1100000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (CB1100000000000000000007,CB1100000000000000000008); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+ CB1100000000000000000003 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (CB1100000000000000000009); runOnlyForDeploymentPostprocessing = 0; };
+ CB1100000000000000000004 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+ CB1100000000000000000005 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (CB1100000000000000000017); runOnlyForDeploymentPostprocessing = 0; };
+ CB1100000000000000000006 = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; path = CalixToday.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+ CB1100000000000000000009 = {isa = PBXBuildFile; fileRef = CB1100000000000000000010; };
+ CB1100000000000000000010 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Widget/Today.swift; sourceTree = "<group>"; };
+ CB1100000000000000000011 = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (CB1100000000000000000012); name = "Embed App Extensions"; runOnlyForDeploymentPostprocessing = 0; };
+ CB1100000000000000000012 = {isa = PBXBuildFile; fileRef = CB1100000000000000000006; settings = {ATTRIBUTES = (RemoveHeadersOnCopy,); }; };
+ CB1100000000000000000013 = {isa = PBXTargetDependency; target = CB1100000000000000000001; targetProxy = CB1100000000000000000014; };
+ CB1100000000000000000014 = {isa = PBXContainerItemProxy; containerPortal = CA1100000000000000000001; proxyType = 1; remoteGlobalIDString = CB1100000000000000000001; remoteInfo = CalixToday; };
+ CB1100000000000000000015 = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+ CB1100000000000000000016 = {isa = PBXBuildFile; fileRef = CB1100000000000000000015; };
+ CB1100000000000000000017 = {isa = PBXBuildFile; fileRef = CB1100000000000000000015; };
+ CB1100000000000000000007 = {isa = XCBuildConfiguration; buildSettings = { APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_ENTITLEMENTS = Shared.entitlements; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 18; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = Widget/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 17.0; MARKETING_VERSION = 0.5.8; PRODUCT_BUNDLE_IDENTIFIER = io.github.luttechan.calix.ios.today; PRODUCT_NAME = "$(TARGET_NAME)"; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = 1; }; name = Debug; };
+ CB1100000000000000000008 = {isa = XCBuildConfiguration; buildSettings = { APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_ENTITLEMENTS = Shared.entitlements; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 18; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = Widget/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 17.0; MARKETING_VERSION = 0.5.8; PRODUCT_BUNDLE_IDENTIFIER = io.github.luttechan.calix.ios.today; PRODUCT_NAME = "$(TARGET_NAME)"; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = 1; }; name = Release; };
+
 		CA1100000000000000000001 = {
 			isa = PBXProject;
 			attributes = { LastUpgradeCheck = 1600; };
@@ -16,14 +34,14 @@
 			productRefGroup = CA1100000000000000000005;
 			projectDirPath = "";
 			projectRoot = "";
-			targets = (CA1100000000000000000002);
+			targets = (CB1100000000000000000001, CA1100000000000000000002);
 		};
 		CA1100000000000000000002 = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = CA1100000000000000000009;
-			buildPhases = (CA110000000000000000000A, CA110000000000000000000B, CA1100000000000000000016);
+			buildPhases = (CA110000000000000000000A, CA110000000000000000000B, CA1100000000000000000016, CB1100000000000000000011);
 			buildRules = ();
-			dependencies = ();
+			dependencies = (CB1100000000000000000013);
 			name = Calix;
 			productName = Calix;
 			productReference = CA1100000000000000000006;
@@ -31,7 +49,7 @@
 		};
 		CA1100000000000000000003 = {
 			isa = PBXGroup;
-			children = (CA1100000000000000000004, CA1100000000000000000018, CA1100000000000000000005);
+			children = (CB1100000000000000000010, CB1100000000000000000015, CA1100000000000000000004, CA1100000000000000000018, CA1100000000000000000005);
 			sourceTree = "<group>";
 		};
 		CA1100000000000000000004 = {
@@ -42,7 +60,7 @@
 		};
 		CA1100000000000000000005 = {
 			isa = PBXGroup;
-			children = (CA1100000000000000000006);
+			children = (CB1100000000000000000006, CA1100000000000000000006);
 			name = Products;
 			sourceTree = "<group>";
 		};
@@ -103,7 +121,7 @@
 		CA1100000000000000000016 = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (CA1100000000000000000017, CA1100000000000000000022, CA1100000000000000000028, CA1100000000000000000030);
+			files = (CB1100000000000000000016, CA1100000000000000000017, CA1100000000000000000022, CA1100000000000000000028, CA1100000000000000000030);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		CA1100000000000000000017 = { isa = PBXBuildFile; fileRef = CA1100000000000000000007; };

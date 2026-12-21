@@ -21,24 +21,31 @@ struct CalixApp: App {
                 #endif
                 .onOpenURL { url in
                     guard !library.locked, !library.unavailable, library.data.preferences.hasSchoolProfile,
-                          (try? AuroraPairing(url.absoluteString)) != nil else { return }
+                          ((url.scheme == "calix-vesper" && url.host == "open" && ["/planner","/calendar","/study"].contains(url.path)) || (try? AuroraPairing(url.absoluteString)) != nil) else { return }
                     pair = PairRoute(code: url.absoluteString)
                 }
                 .sheet(item: $pair) { route in
                     NavigationStack {
-                        AuroraLinkView(library: library, initialCode: route.code)
+                        Group {
+                            switch URL(string:route.code)?.host == "open" ? URL(string:route.code)?.path ?? "" : "" {
+                            case "/planner": StudyDesk(library:library)
+                            case "/calendar": CalixCalendar(library:library)
+                            case "/study": CalixStudy(library:library)
+                            default: AuroraLinkView(library: library, initialCode: route.code)
+                            }
+                        }
                             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("닫기") { pair = nil } } }
                     }
                 }
                 .task {
                     #if DEBUG
-                    if ProcessInfo.processInfo.arguments.contains("-calix-smoke") { await CalixScreenshot.runSmokeCheck() }
+                    if ProcessInfo.processInfo.arguments.contains("-calix-smoke") { try? MobileExchange.testFixture(); await CalixScreenshot.runSmokeCheck() }
                     await CalixScreenshot.runWireCheck()
                     #endif
                 }
                 .onChange(of: phase) { _, newPhase in
                     if newPhase == .background { library.backgrounded(); pair = nil }
-                    if newPhase == .active { library.finishFocusIfNeeded() }
+                    if newPhase == .active { library.finishFocusIfNeeded(); library.publishWidget(); library.scheduleStudyAlerts() }
                 }
         }
     }
@@ -450,7 +457,7 @@ enum CalixScreenshot {
         case "deadlines", "deadlines-light", "deadlines-large": 1
         case "calendar": 2
         case "courses": 3
-        case "more", "aurora-link", "timetable", "checklist", "grades", "study", "settings", "syncing", "attendance", "journal", "secret": 4
+        case "more", "aurora-link", "timetable", "checklist", "grades", "study", "settings", "syncing", "attendance", "journal", "secret", "desk", "trends", "exam", "papers", "orchard", "cloud": 4
         default: 0
         }
     }
@@ -501,6 +508,11 @@ enum CalixScreenshot {
             CalixFocusRecord(id: UUID(), started: now, seconds: 1500),
             CalixFocusRecord(id: UUID(), started: now.addingTimeInterval(-86400), seconds: 2400),
         ]
+        var desk = StudyDeskData()
+        desk.records["rewards"] = .map(["earnedTier":.whole(3),"stageGrowth":.whole(30),"next":.whole(80),"balance":.whole(46),"pets_left":.whole(3)])
+        desk.records["planner"] = .map(["block":.list([.map(["id":.text("b1"),"title":.text("발표 자료 정리"),"day":.text(deskDate(now)),"at":.text("14:00"),"duration":.whole(40),"subject":.text("기업가정신")])])])
+        desk.records["research"] = .list([.map(["id":.text("p1"),"title":.text("기억과 학습의 간격 효과"),"author":.text("김하늘")])])
+        result.studyDesk = desk
         return result
     }
 }
