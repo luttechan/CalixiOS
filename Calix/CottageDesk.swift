@@ -98,7 +98,7 @@ struct CottageHome:View {
                 if !garden {
                     Button {route(.bond)} label:{FriendGauge(store:store)}.buttonStyle(.plain)
                     Button {nameDraft=state.name;nameSheet=true} label:{
-                        Label(state.name.isEmpty ? "집 이름 짓기":"집 이름 변경",systemImage:"pencil")
+                        Label(LocalizedStringKey(state.name.isEmpty ? "집 이름 짓기":"집 이름 변경"),systemImage:"pencil")
                             .frame(maxWidth:.infinity,minHeight:42)
                     }.buttonStyle(.bordered)
                 }
@@ -106,13 +106,13 @@ struct CottageHome:View {
             }.padding(.horizontal,16).padding(.vertical,12).frame(maxWidth:720)
         }.frame(maxWidth:.infinity)
         .background(LinearGradient(colors:[(garden ? Color.teal:Color.pink).opacity(0.105),Color.clear],startPoint:.top,endPoint:.center).ignoresSafeArea())
-        .navigationTitle(garden ? "별빛 과수원":state.label).navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(garden ? Text("별빛 과수원") : (state.name.isEmpty ? Text("소꿉집") : Text(verbatim: state.name))).navigationBarTitleDisplayMode(.inline)
         .toolbar{toolbarItems}
         .sheet(item:$page,onDismiss:{store.preview=nil;store.lastPrize=nil}){option in
             NavigationStack {
                 destination(option)
                     .navigationBarTitleDisplayMode(.inline)
-                    .navigationTitle(option.rawValue)
+                    .navigationTitle(LocalizedStringKey(option.rawValue))
                     .toolbar{ToolbarItem(placement:.cancellationAction){Button("닫기"){page=nil}}}
                     .alert("소꿉집",isPresented:problem){Button("확인",role:.cancel){}}message:{Text(store.issue)}
             }.presentationDragIndicator(.visible)
@@ -156,11 +156,11 @@ struct CottageHome:View {
                         let useDevice = !store.localOnly
                         if store.library.revise({ $0.deviceOrchardActive = useDevice }) { store.refresh() }
                         else { store.issue = RoomIssue.save.localizedDescription }
-                    } label: { Label(store.localOnly ? "Aurora 과수원으로 전환":"iPhone 과수원으로 전환",systemImage:"arrow.left.arrow.right") }
+                    } label: { Label(LocalizedStringKey(store.localOnly ? "Aurora 과수원으로 전환":"iPhone 과수원으로 전환"),systemImage:"arrow.left.arrow.right") }
                 }
                 Divider()
                 ForEach(CottagePage.allCases){option in
-                    Button {route(option)}label:{ Label(option.rawValue,systemImage:option.symbol)}
+                    Button {route(option)}label:{ Label(LocalizedStringKey(option.rawValue),systemImage:option.symbol)}
                 }
             } label:{ Image(systemName:"ellipsis.circle") }.accessibilityLabel("과수원 메뉴")
         }
@@ -196,13 +196,13 @@ struct CottageHome:View {
                 Spacer()
                 Menu {
                     ForEach([["day","낮","sun.max"],["dusk","노을","sunset"],["night","밤","moon.stars"]],id:\.self){item in
-                        Button {store.send(RoomChange("lighting",item[0]))} label:{Label(item[1],systemImage:state.room.lighting==item[0] ? "checkmark":item[2])}
+                        Button {store.send(RoomChange("lighting",item[0]))} label:{Label(LocalizedStringKey(item[1]),systemImage:state.room.lighting==item[0] ? "checkmark":item[2])}
                     }
                 } label:{Image(systemName:["night":"moon.stars","dusk":"sunset"][state.room.lighting] ?? "sun.max").frame(width:42,height:42)}.accessibilityLabel("조명")
                 Button {
                     if !editing && state.room.pieces.isEmpty {route(.wardrobe)}
                     else {editing.toggle()}
-                }label:{Label(editing ? "완료":"배치",systemImage:editing ? "checkmark":"move.3d")}
+                }label:{Label(LocalizedStringKey(editing ? "완료":"배치"),systemImage:editing ? "checkmark":"move.3d")}
                     .font(.subheadline.bold()).buttonStyle(.bordered)
             }
         }
@@ -216,7 +216,7 @@ struct CottageHome:View {
             stat("달빛 상자","\(state.boxes)",.chest)
         }.cottagePanel(10)
     }
-    private func stat(_ title:String,_ value:String,_ option:CottagePage)->some View {
+    private func stat(_ title:LocalizedStringKey,_ value:String,_ option:CottagePage)->some View {
         Button{route(option)} label:{
             VStack(spacing:6){Text(title).font(.footnote.weight(.medium)).foregroundStyle(.primary.opacity(0.78));Text(value).font(.headline.monospacedDigit())}
                 .frame(maxWidth:.infinity,minHeight:60).contentShape(Rectangle())
@@ -226,7 +226,7 @@ struct CottageHome:View {
         Button{route(tile)}label:{
             VStack(spacing:10){
                 Image(systemName:tile.symbol).foregroundStyle(tile.color).font(.title3.weight(.medium)).frame(height:26)
-                Text(tile.rawValue).font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.86)
+                Text(LocalizedStringKey(tile.rawValue)).font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.86)
             }
             .frame(maxWidth:.infinity,minHeight:78).padding(.vertical,5)
             .background(tile.color.opacity(0.085),in:.rect(cornerRadius:16))
@@ -237,7 +237,11 @@ struct CottageHome:View {
     private var syncLine:some View {
         NavigationLink {MobileCloudView(library:store.library)}label:{
             HStack{
-                Label(store.local ? "이 iPhone에 저장":(store.pending==0 ? "Aurora 연결됨":"동기화 대기 \(store.pending)건"),systemImage:store.local ? "iphone":"icloud")
+                Label {
+                    if store.local { Text("이 iPhone에 저장") }
+                    else if store.pending == 0 { Text("Aurora 연결됨") }
+                    else { Text("동기화 대기 \(store.pending)건") }
+                } icon: { Image(systemName: store.local ? "iphone" : "icloud") }
                 Spacer()
                 Text("CalixCloud");Image(systemName:"chevron.right")
             }.font(.footnote).foregroundStyle(.secondary).frame(minHeight:44)
@@ -248,8 +252,8 @@ struct CottageHome:View {
             Form {
                 Section{
                     TextField("집 이름",text:$nameDraft)
-                    LabeledContent("이름 변경권",value:"\(state.tickets)장")
-                }footer:{Text(state.name.isEmpty ? "첫 이름은 무료입니다. 다음부터 변경권 1장이 필요합니다.":"달빛 상자에서 2% 확률로 획득")}
+                    LabeledContent("이름 변경권"){Text("\(state.tickets)장")}
+                }footer:{Text(LocalizedStringKey(state.name.isEmpty ? "첫 이름은 무료입니다. 다음부터 변경권 1장이 필요합니다.":"달빛 상자에서 2% 확률로 획득"))}
                 if !store.issue.isEmpty{Text(store.issue).foregroundStyle(.red)}
             }.navigationTitle("집 이름").navigationBarTitleDisplayMode(.inline).toolbar{
                 ToolbarItem(placement:.cancellationAction){Button("취소"){nameSheet=false;store.issue=""}}

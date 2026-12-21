@@ -156,7 +156,7 @@ struct AssistantChoice:View {
                     }
                 }
             }
-            if !status.isEmpty {Section{Text(status).font(.subheadline).accessibilityLabel(status)}}
+            if !status.isEmpty {Section{Text(LocalizedStringKey(status)).font(.subheadline)}}
         }.navigationTitle("Aurora 연동 과수원").navigationBarTitleDisplayMode(.inline)
             .onAppear{
                 unlocked=AssistantPass.resident() != nil
@@ -167,7 +167,7 @@ struct AssistantChoice:View {
         Button{choose(id)}label:{
             HStack(spacing:18){
                 CottageFriend(who:id,beat:preview,size:74).frame(width:88,height:114)
-                Text(title).foregroundStyle(Color.primary).font(.headline)
+                Text(LocalizedStringKey(title)).foregroundStyle(Color.primary).font(.headline)
                 Spacer()
                 if current==id {Image(systemName:"checkmark.circle.fill").foregroundStyle(.mint)}
             }.contentShape(Rectangle())

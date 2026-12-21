@@ -229,11 +229,11 @@ struct StudioEditor:View {
                             }
                         }.frame(height:100)
                     }
-                } else {Text(StudioIssue.bounds.rawValue).foregroundStyle(.red)}
+                } else {Text(LocalizedStringKey(StudioIssue.bounds.rawValue)).foregroundStyle(.red)}
             }
             Section {
                 Picker("Calix 주석",selection:$mode) {
-                    ForEach(StudioRender.MarkMode.allCases.filter{!($0 == .editable && (printing || compress))},id:\.self){Text($0.rawValue)}
+                    ForEach(StudioRender.MarkMode.allCases.filter{!($0 == .editable && (printing || compress))},id:\.self){Text(LocalizedStringKey($0.rawValue))}
                 }
                 if !printing {
                     Toggle("한 쪽씩 분할",isOn:$split)

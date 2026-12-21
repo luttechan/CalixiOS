@@ -692,7 +692,7 @@ struct EventEditor: View {
                 TextField("제목", text: $draft.title)
                 if !draft.remote {
                     TextField("과목", text: $draft.course)
-                    Picker("유형", selection: $draft.kind) { ForEach(EventKind.allCases) { Text($0.rawValue).tag($0) } }
+                    Picker("유형", selection: $draft.kind) { ForEach(EventKind.allCases) { Text(LocalizedStringKey($0.rawValue)).tag($0) } }
                     Toggle("마감 설정", isOn: Binding(get: { draft.due != nil }, set: {
                         draft.due = $0 ? .now : nil
                         if !$0 { draft.starts = nil }

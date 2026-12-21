@@ -341,7 +341,7 @@ struct StudioReader:View {
         .sheet(isPresented:$translate){ReaderTranslation(text:phrase)}
         .sheet(item:$session.openPanel) { choice in
             NavigationStack {
-                panel(choice).tint(.indigo).navigationTitle(choice.rawValue).navigationBarTitleDisplayMode(.inline)
+                panel(choice).tint(.indigo).navigationTitle(LocalizedStringKey(choice.rawValue)).navigationBarTitleDisplayMode(.inline)
                     .toolbar{ToolbarItem(placement:.cancellationAction){ if choice != .tools && choice != .print && choice != .ocr { Button("닫기"){session.openPanel=nil} } }}
             }.presentationDragIndicator(.visible)
             #if DEBUG

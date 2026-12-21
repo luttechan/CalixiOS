@@ -26,8 +26,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check Canvas and LearningX sync fixtures
-        run: node --test tests/CanvasSync.test.cjs
+      - name: Check school sync and localized interface text
+        run: node --test tests/CanvasSync.test.cjs tests/Locales.test.cjs
 
       - name: Build with Xcode
         id: build

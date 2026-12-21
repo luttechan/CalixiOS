@@ -166,7 +166,7 @@ struct ClosetDesk:View {
                         if visible.isEmpty {ContentUnavailableView.search(text:search)}
                         ForEach(visible){mark in card(mark)}
                     } header:{
-                        Picker("종류",selection:$tab){ForEach(HonorTab.allCases){Text($0.rawValue).tag($0)}}
+                        Picker("종류",selection:$tab){ForEach(HonorTab.allCases){Text(LocalizedStringKey($0.rawValue)).tag($0)}}
                             .pickerStyle(.segmented).padding(.vertical,8).background(.regularMaterial,in:.rect(cornerRadius:14))
                     }
                 } else {
