@@ -6,7 +6,6 @@ struct OrchardFront:View {
     let route:(CottagePage)->Void
     private var s:Cottage{store.state}
     @State private var explanation=false
-    @State private var side=0
     private var place:String {s.background.isEmpty ? s.regionID:s.background}
     var body:some View {
         Color.clear.aspectRatio(1.43,contentMode:.fit).overlay {
@@ -25,12 +24,8 @@ struct OrchardFront:View {
                     Spacer()
                 }
                 CottageFriend(who:s.who,beat:store.reaction,size:w*0.31)
+                    .playWithFriend(store){route(.bond)}
                     .position(x:w*0.38,y:h*0.60)
-                    .onTapGesture{route(.bond)}
-                    .simultaneousGesture(DragGesture(minimumDistance:15).onEnded{v in
-                        side=v.translation.width<0 ? 0:1
-                        store.reaction=FriendBeat(action:"cheek",variant:side)
-                    })
                 EquippedFruit(tier:store.activeTier,gear:s.gear,size:w*0.21)
                     .position(x:w*0.645,y:h*0.732)
                     .onTapGesture{route(.look)}
@@ -122,7 +117,7 @@ struct CompanionDesk:View {
                 ZStack {
                     Circle().fill(RadialGradient(colors:[.pink.opacity(0.29),.clear],center:.center,startRadius:0,endRadius:121)).frame(height:240)
                     CottageFriend(who:s.who,beat:store.reaction,size:151)
-                }.onTapGesture {store.reaction=FriendBeat(action:"greet")}
+                }.playWithFriend(store){store.reaction=FriendBeat(action:"greet")}
                 FriendGauge(store:store)
                 VStack(alignment:.leading,spacing:14) {
                     ForEach(["greet","walk","study","gift"],id:\.self){action in

@@ -24,6 +24,14 @@ enum CottagePictures {
         }
         return image
     }
+    static func cocoa(_ pose:Int)->CGImage? {
+        guard (0..<32).contains(pose),let art=fetch(pose<16 ? "cocoa-faces.png":"cocoa-reactions.png")?.cgImage else{return nil}
+        // Align the feet even when the pose has a prop on one side.
+        let x=[187,475,789,1102,188,488,795,1105,188,484,796,1110,189,482,796,1109,
+               171,483,795,1109,171,483,795,1109,174,484,790,1090,178,484,787,1090][pose]
+        let y=[0,313,627,940,0,313,627,940][pose/4]
+        return art.cropping(to:CGRect(x:x-138,y:y,width:276,height:313))
+    }
     static func tile(_ name:String,col:Int,row:Int,index:Int)->CGImage? {
         guard index>=0,index<col*row,let img=fetch(name)?.cgImage else{return nil}
         let x=(index%col)*img.width/col,y=(index/col)*img.height/row
@@ -136,20 +144,7 @@ struct CottageFriend:View {
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.scenePhase) private var phase
     private var current:CGImage? {
-        if who=="gana" {
-            let cell:Int
-            switch frame {
-            case 0:cell=0
-            case 1...3:cell=1
-            case 4...7,60...63:cell=2
-            case 8...11:cell=9
-            case 12...15:cell=frame<14 ? 3:4
-            case 16...19:cell=7
-            case 20...47:cell=frame%4<2 ? 5:6
-            default:cell=8
-            }
-            return CottagePictures.tile("companion.png",col:5,row:2,index:cell)
-        }
+        if who=="gana" {return CottagePictures.cocoa(frame)}
         let set=frame>=60 ? 0:frame/16
         let sheet=["motion","care","snacks","cheeks"][min(set,3)]
         return CottagePictures.tile("orchard-clone-"+sheet+".png",col:4,row:set==0 ? 5:4,index:frame>=60 ? 16+frame-60:frame%16)
@@ -158,27 +153,47 @@ struct CottageFriend:View {
         frame=0
         guard phase == .active,!reduced else{return}
         var sequence=[(Int,Int)]()
-        switch beat.action {
-        case "greet":sequence=[(8,120),(9,205),(10,355),(11,220)]
-        case "water":sequence=[(12,155),(13,185),(14,335),(15,225)]
-        case "pet":sequence=[(16,140),(17,150),(18,170),(17,120),(18,185),(19,160)]
-        case "gift","feed":
-            let first=(beat.action=="gift" ? 20:32)+4*max(0,min(beat.action=="gift" ? 2:3,beat.variant))
-            sequence=[(first,210),(first+1,235),(first+2,370),(first+3,325)]
-        case "cheek":
-            let n=beat.variant==0 ? 48:52
-            sequence=[(n,140),(n+1,220),(n+2,315),(n+3,460),(63,210)]
-        case "walk":sequence=(0..<16).map{($0<8 ? 4+$0%4:60+$0%4,115)}
-        default:break
-        }
-        if ["water","feed","pet"].contains(beat.action) {
-            sequence.insert(contentsOf:[(4,80),(5,80),(6,80),(7,80)],at:0)
-            if who=="clone"{sequence.append(contentsOf:[(60,80),(61,80),(62,80),(63,80)])}
+        if who=="gana" {
+            switch beat.action {
+            case "walk":
+                sequence=(0..<16).map{(16+$0%8,108)}
+            case "cheek":
+                let n=beat.variant==0 ? 24:26
+                sequence=[(n,135),(n+1,500),(n,90),(14,700),(12+beat.variant,370)]
+            case "press":sequence=[(28,135),(29,220),(28,110),(29,240),(14,575)]
+            case "feed":sequence=[(1,75),(8+min(3,max(0,beat.variant)),1150),(15,480),(2,85)]
+            case "pet":sequence=[(2,100),(15,850),(3,440)]
+            case "water":sequence=[(1,115),(5,1260),(3,420)]
+            case "gift":sequence=[(6,720),([30,9,7][min(2,max(0,beat.variant))],1230),(15,420)]
+            case "study":sequence=[(7,1320),(31,820),(1,120),(0,120)]
+            case "greet":sequence=[(3,160),(4,675),(3,490)]
+            default:break
+            }
+        } else {
+            switch beat.action {
+            case "greet":sequence=[(8,120),(9,205),(10,355),(11,220)]
+            case "water":sequence=[(12,155),(13,185),(14,335),(15,225)]
+            case "pet":sequence=[(16,140),(17,150),(18,170),(17,120),(18,185),(19,160)]
+            case "gift","feed":
+                let first=(beat.action=="gift" ? 20:32)+4*max(0,min(beat.action=="gift" ? 2:3,beat.variant))
+                sequence=[(first,210),(first+1,235),(first+2,370),(first+3,325)]
+            case "study":sequence=[(28,240),(29,330),(30,620),(31,380)]
+            case "press":sequence=[(56,140),(57,190),(58,210),(59,400)]
+            case "cheek":
+                let n=beat.variant==0 ? 48:52
+                sequence=[(n,140),(n+1,220),(n+2,315),(n+3,460),(63,210)]
+            case "walk":sequence=(0..<16).map{($0<8 ? 4+$0%4:60+$0%4,115)}
+            default:break
+            }
+            if ["water","feed","pet"].contains(beat.action) {
+                sequence.insert(contentsOf:[(4,80),(5,80),(6,80),(7,80)],at:0)
+                if who=="clone"{sequence.append(contentsOf:[(60,80),(61,80),(62,80),(63,80)])}
+            }
         }
         do {
             for (i,t) in sequence {try Task.checkCancellation();frame=i;try await Task.sleep(for:.milliseconds(t))}
             while !Task.isCancelled {
-                for (i,t) in [(0,3600),(1,55),(2,95),(1,65),(0,2900),(3,who=="gana" ? 145:450)] {
+                for (i,t) in [(0,3600),(1,55),(2,95),(1,65),(0,2900),(who=="gana" ? 0:3,450)] {
                     try Task.checkCancellation();frame=i;try await Task.sleep(for:.milliseconds(t))
                 }
             }
@@ -188,13 +203,38 @@ struct CottageFriend:View {
         ZStack(alignment:.bottom){
             Ellipse().fill(.black.opacity(0.26)).frame(width:size*0.56,height:size*0.09).blur(radius:1)
             if let current {
-                Image(decorative:current,scale:1).resizable().interpolation(who=="gana" ? .none:.high).scaledToFit()
+                Image(decorative:current,scale:1).resizable().interpolation(.high).scaledToFit()
+                    .frame(width:who=="gana" ? size*1.12:size,height:size*1.26,alignment:.bottom)
                     .frame(width:size,height:size*1.26,alignment:.bottom)
+
             }
         }
-        .task(id:beat.id.uuidString+String(reduced)+String(phase == .active)){await animate()}
+        .task(id:who+beat.id.uuidString+String(reduced)+String(phase == .active)){await animate()}
         .accessibilityLabel(who=="gana" ? "가나":"클로네")
     }
+}
+
+
+private struct FriendTouch:ViewModifier {
+    let store:CottageStore
+    let tap:()->Void
+    func body(content:Content)->some View {
+        content
+            .contentShape(Rectangle())
+            .onTapGesture(perform:tap)
+            .onLongPressGesture(minimumDuration:0.45,maximumDistance:12){store.reaction=FriendBeat(action:"press")}
+            .simultaneousGesture(DragGesture(minimumDistance:15).onEnded{v in
+                guard abs(v.translation.width)>max(14,abs(v.translation.height)) else{return}
+                store.reaction=FriendBeat(action:"cheek",variant:v.translation.width<0 ? 0:1)
+            })
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction{tap()}
+            .accessibilityAction(named:"머리 꾹 누르기"){store.reaction=FriendBeat(action:"press")}
+            .accessibilityAction(named:"볼 당기기"){store.reaction=FriendBeat(action:"cheek")}
+    }
+}
+extension View {
+    func playWithFriend(_ store:CottageStore,tap:@escaping ()->Void)->some View{modifier(FriendTouch(store:store,tap:tap))}
 }
 
 struct EquippedFruit:View {
@@ -281,9 +321,8 @@ struct CottageScene:View {
                             FurnitureAnchor(store:store,key:piece,slot:part,editable:editable,w:w,h:h)
                         }
                     }
-                    Button(action:tap){
-                        CottageFriend(who:state.who,beat:store.reaction,size:w*0.262)
-                    }.buttonStyle(.plain).position(x:w*0.497,y:h*0.662).allowsHitTesting(!editable)
+                    CottageFriend(who:state.who,beat:store.reaction,size:w*0.262)
+                        .playWithFriend(store,tap:tap).position(x:w*0.497,y:h*0.662).allowsHitTesting(!editable)
                     EquippedFruit(tier:store.activeTier,gear:state.gear,size:w*0.142).position(x:w*0.625,y:h*0.795)
                         .allowsHitTesting(false)
                     if room.lighting=="night" {RadialGradient(colors:[.indigo.opacity(0.06),.black.opacity(0.56)],center:.center,startRadius:8,endRadius:w*0.64).allowsHitTesting(false)}

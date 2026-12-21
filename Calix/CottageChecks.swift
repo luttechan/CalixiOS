@@ -8,6 +8,7 @@ enum CottageChecks {
         guard let c=CottageCatalogue.shared,c.items.count==828,c.index.count==828,
               c.bySite.count==44,c.bySky.count==30,c.starters.count+c.bonus.count==120,
               c.finish.count==48,c.finishNames.count==48,c.recipes.count==828 else {throw Fail.catalogue}
+        guard (0..<32).allSatisfy({CottagePictures.cocoa($0)?.height==313}),CottagePictures.cocoa(32)==nil else{throw Fail.assets}
         guard let base=CottageCatalogue.directory,
               (0..<9).allSatisfy({FileManager.default.fileExists(atPath:base.appendingPathComponent("tiles-\($0).png").path)}),
               FileManager.default.fileExists(atPath:base.appendingPathComponent("Scene/room.js").path) else{throw Fail.assets}

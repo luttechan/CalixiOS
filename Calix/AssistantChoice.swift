@@ -99,6 +99,7 @@ extension Cottage {
 }
 struct AssistantChoice:View {
     let library:CalixLibrary
+    @State private var preview=FriendBeat()
     @State private var pass=""
     @State private var unlocked=false
     @State private var working=false
@@ -138,7 +139,7 @@ struct AssistantChoice:View {
     private func choice(_ id:String,_ title:String)->some View {
         Button{choose(id)}label:{
             HStack(spacing:18){
-                CottageFriend(who:id,beat:FriendBeat(),size:74).frame(width:88,height:114)
+                CottageFriend(who:id,beat:preview,size:74).frame(width:88,height:114)
                 Text(title).foregroundStyle(Color.primary).font(.headline)
                 Spacer()
                 if current==id {Image(systemName:"checkmark.circle.fill").foregroundStyle(.mint)}
@@ -152,6 +153,7 @@ struct AssistantChoice:View {
             desk.localRoom?.select(id)
             desk.connectedRoom?.select(id)
         }
+        if ok {preview=FriendBeat(action:"greet")}
         status=ok ? "":"선택을 저장할 수 없습니다."
     }
     private func accept(){

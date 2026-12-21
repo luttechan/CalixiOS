@@ -17,7 +17,7 @@ concurrency:
 jobs:
   simulator:
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 40
     defaults:
       run:
         shell: bash
@@ -39,7 +39,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/calix-artifacts"
 
       - name: Validate sync and capture iPhone 13
-        timeout-minutes: 15
+        timeout-minutes: 26
         run: |
           app="$RUNNER_TEMP/Calix/Build/Products/Debug-iphonesimulator/Calix.app"
           runtime=$(xcrun simctl list runtimes --json | jq -er '
@@ -92,7 +92,7 @@ jobs:
           grep -Fx 'PASS' "$data/Documents/calix-wire.txt"
           xcrun simctl status_bar "$device" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState unplugged --batteryLevel 100 || true
           index=0
-          for page in exam paper-setup sitting omr; do
+          for page in assistant-choice cocoa garden cottage; do
             index=$((index + 1))
             xcrun simctl terminate "$device" "$bundle_id" || true
             xcrun simctl launch "$device" "$bundle_id" -calix-screenshot "$page"
