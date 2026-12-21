@@ -148,8 +148,8 @@
  CB1100000000000000000016 = {isa = PBXBuildFile; fileRef = CB1100000000000000000015; };
  CB1100000000000000000017 = {isa = PBXBuildFile; fileRef = CB1100000000000000000018; };
  CB1100000000000000000018 = {isa = PBXFileReference; lastKnownFileType = text.xml; path = Widget/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
- CB1100000000000000000007 = {isa = XCBuildConfiguration; buildSettings = { ALWAYS_SEARCH_USER_PATHS = NO; APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_ENTITLEMENTS = Shared.entitlements; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 19; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = Widget/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 17.0; MARKETING_VERSION = 0.5.9; PRODUCT_BUNDLE_IDENTIFIER = io.github.luttechan.calix.ios.today; PRODUCT_NAME = "$(TARGET_NAME)"; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = 1; }; name = Debug; };
- CB1100000000000000000008 = {isa = XCBuildConfiguration; buildSettings = { ALWAYS_SEARCH_USER_PATHS = NO; APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_ENTITLEMENTS = Shared.entitlements; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 19; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = Widget/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 17.0; MARKETING_VERSION = 0.5.9; PRODUCT_BUNDLE_IDENTIFIER = io.github.luttechan.calix.ios.today; PRODUCT_NAME = "$(TARGET_NAME)"; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = 1; }; name = Release; };
+ CB1100000000000000000007 = {isa = XCBuildConfiguration; baseConfigurationReference = CB11A0000000000000000013; buildSettings = { ALWAYS_SEARCH_USER_PATHS = NO; APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_ENTITLEMENTS = Shared.entitlements; CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = Widget/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 17.0; PRODUCT_BUNDLE_IDENTIFIER = io.github.luttechan.calix.ios.today; PRODUCT_NAME = "$(TARGET_NAME)"; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = 1; }; name = Debug; };
+ CB1100000000000000000008 = {isa = XCBuildConfiguration; baseConfigurationReference = CB11A0000000000000000013; buildSettings = { ALWAYS_SEARCH_USER_PATHS = NO; APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_ENTITLEMENTS = Shared.entitlements; CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = Widget/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 17.0; PRODUCT_BUNDLE_IDENTIFIER = io.github.luttechan.calix.ios.today; PRODUCT_NAME = "$(TARGET_NAME)"; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = 1; }; name = Release; };
 
 		CA1100000000000000000001 = {
 			isa = PBXProject;
@@ -255,6 +255,7 @@
 		};
 		CA1100000000000000000017 = { isa = PBXBuildFile; fileRef = CA1100000000000000000007; };
 		CA1100000000000000000018 = { isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Calix.xcconfig; sourceTree = SOURCE_ROOT; };
+		CB11A0000000000000000013 = { isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = CalixVersion.xcconfig; sourceTree = SOURCE_ROOT; };
 		CA1100000000000000000019 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalixLibrary.swift; sourceTree = "<group>"; };
 		CA110000000000000000001A = { isa = PBXBuildFile; fileRef = CA1100000000000000000019; };
 		CA110000000000000000001B = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalixCanvas.swift; sourceTree = "<group>"; };

@@ -138,7 +138,17 @@ jobs:
           test "$(find "$RUNNER_TEMP/calix-artifacts" -name '*.png' | wc -l | tr -d ' ')" = 71
 
       - name: Verify unsigned device build
-        run: xcodebuild -quiet -project Calix.xcodeproj -scheme Calix -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/Shipping" CODE_SIGNING_ALLOWED=NO build
+        run: |
+          set -euo pipefail
+          xcodebuild -quiet -project Calix.xcodeproj -scheme Calix -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/Shipping" CODE_SIGNING_ALLOWED=NO build
+          for app in "$RUNNER_TEMP/Calix/Build/Products/Debug-iphonesimulator/Calix.app" "$RUNNER_TEMP/Shipping/Build/Products/Release-iphoneos/Calix.app"; do
+            for field in CFBundleShortVersionString CFBundleVersion; do
+              main=$(/usr/libexec/PlistBuddy -c "Print $field" "$app/Info.plist")
+              today=$(/usr/libexec/PlistBuddy -c "Print $field" "$app/PlugIns/CalixToday.appex/Info.plist")
+              test -n "$main" && test "$main" = "$today" || { echo "::error::Widget version mismatch $field"; exit 1; }
+              echo "$field $main = $today"
+            done
+          done
       - name: Upload 71 iPhone 13 screenshots
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
