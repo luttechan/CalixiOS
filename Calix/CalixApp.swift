@@ -567,6 +567,7 @@ enum CalixScreenshot {
         desk.records["planner"] = .map(["block":.list([.map(["id":.text("b1"),"title":.text("발표 자료 정리"),"day":.text(deskDate(now)),"at":.text("14:00"),"duration":.whole(40),"subject":.text("기업가정신")])])])
         try? LabChecks.fixture(&desk)
         PlannerChecks.fixture(&desk)
+        if page=="assistant-choice" || page=="cocoa" { desk.chooseOnThisPhone("gana") }
         if page=="photo" {result.studyPrints=[deskDate(now):(1...4).map{_ in UUID()}]}
         if page=="anki" {
             let forecast:DeskValue = .map(["overdue":.whole(11),"pending":.whole(39),"tomorrow":.whole(33),"ifSkipped":.whole(72)])

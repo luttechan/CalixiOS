@@ -124,6 +124,8 @@ struct CottageHome:View {
             Button("취소",role:.cancel){}
         }
         .onChange(of:store.library.desk.companionID){_,_ in store.refresh()}
+        .onChange(of:store.library.desk.deviceOrchardActive){_,_ in store.refresh()}
+        .onChange(of:store.library.desk.iPhoneCompanion){_,_ in store.refresh()}
         .onChange(of:store.library.desk.revision){_,_ in store.refresh()}
         .onChange(of:phase){_,phase in if phase == .active {store.refresh()}}
         .onChange(of:store.library.data.focusHistory.count){_,_ in store.refresh()}
@@ -142,9 +144,13 @@ struct CottageHome:View {
     @ToolbarContentBuilder private var toolbarItems:some ToolbarContent {
         ToolbarItem(placement:.topBarTrailing) {
             Menu {
-                NavigationLink {AssistantChoice(library:store.library)} label:{Label("어시스턴트",systemImage:"person.2")}
+                NavigationLink {VesperCompanions(library:store.library)} label:{Label("어시스턴트",systemImage:"person.2")}
                 if store.library.desk.connectedRoom != nil && store.library.desk.localRoom != nil {
-                    Button {store.localOnly.toggle();store.refresh()}label:{ Label(store.localOnly ? "Aurora 과수원으로 전환":"iPhone 과수원으로 전환",systemImage:"arrow.left.arrow.right") }
+                    Button {
+                        let useDevice = !store.localOnly
+                        if store.library.revise({ $0.deviceOrchardActive = useDevice }) { store.refresh() }
+                        else { store.issue = RoomIssue.save.localizedDescription }
+                    } label: { Label(store.localOnly ? "Aurora 과수원으로 전환":"iPhone 과수원으로 전환",systemImage:"arrow.left.arrow.right") }
                 }
                 Divider()
                 ForEach(CottagePage.allCases){option in

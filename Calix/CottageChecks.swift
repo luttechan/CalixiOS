@@ -93,6 +93,26 @@ enum CottageChecks {
         paired.companionID="gana"
         paired.receiveCottage(["workshop":.map(sample),"assistant_homes":.map(["boxes":.whole(5)])])
         guard paired.connectedRoom?.who=="gana",paired.connectedRoom?.affinity==23,paired.connectedRoom?.boxes==5 else{throw Fail.queued}
+        var device = StudyDeskData()
+        device.receiveCottage(["workshop":.map(sample),"assistant_homes":.map(["boxes":.whole(5)])])
+        guard device.connectedRoom?.who=="clone",device.iPhoneCompanion=="clone" else {throw Fail.restore}
+        device.chooseOnThisPhone("gana")
+        device.chooseOnThisPhone("other")
+        guard var phone=device.localRoom,!phone.hasPC,phone.who=="gana" else{ throw Fail.restore }
+        _ = try phone.command(RoomChange("name","코코아"),c:c,day:today)
+        _ = try phone.command(RoomChange("bond",.map(["action":.text("gift"),"gift":.text("chocolate")])),c:c,day:today)
+        device.localRoom=phone
+        device.chooseOnThisPhone("clone")
+        guard device.localRoom?.name.isEmpty==true,device.localRoom?.affinity==0 else{throw Fail.restore}
+        let stored = try JSONEncoder().encode(device)
+        var relaunch = try JSONDecoder().decode(StudyDeskData.self,from:stored)
+        relaunch.chooseOnThisPhone("gana")
+        relaunch.receiveCottage(["workshop":.map(sample),"assistant_homes":.map(["boxes":.whole(5)])])
+        guard relaunch.localRoom?.name=="코코아",relaunch.localRoom?.affinity==3,
+              relaunch.localRoom?.hasPC==false,relaunch.deviceOrchardActive==true,
+              relaunch.connectedRoom?.who=="clone",relaunch.connectedRoom?.secondary?.affinity==23,
+              relaunch.connectedRoom?.boxes==5,relaunch.companionID==nil,
+              relaunch.edits.isEmpty,relaunch.conflicts.isEmpty else{throw Fail.queued}
         var home=display(c)
         let boost=home.bonus(c)
         home.select("gana")

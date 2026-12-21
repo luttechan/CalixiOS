@@ -75,6 +75,7 @@ struct StudyDeskData: Codable {
     var companionID:String?
     var connectedRoom:Cottage?
     var localRoom:Cottage?
+    var deviceOrchardActive: Bool?
     var examRun:ExamRun?
     var examStart: Date?
     var examDuration = 0

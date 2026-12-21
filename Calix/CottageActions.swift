@@ -302,7 +302,7 @@ extension StudyDeskData {
     var issue=""
     var lastPrize:RoomPrize?
     var haptic=0
-    var localOnly=false
+    var localOnly: Bool { library.desk.deviceOrchardActive == true }
     var reaction=FriendBeat()
     var selectedFood=0
     var ledger:DeskRow=[:]
@@ -335,11 +335,12 @@ extension StudyDeskData {
         let desk=library.desk
         let linked=localOnly ? nil:desk.connectedRoom ?? Cottage(desk.records)
         var input=linked ?? desk.localRoom ?? Cottage()
-        if !input.hasPC && desk.localRoom==nil {input.who="clone"}
-        let wantsGana=(desk.companionID ?? input.who)=="gana"
-        let hasPack=desk.records.subtree("workshop")["who"].string=="gana"
-        input.select(wantsGana && (hasPack || AssistantPass.resident() != nil) ? "gana":"clone")
-        if !input.hasPC {
+        if input.hasPC {
+            // The linked orchard still needs the PC pack or the original credential.
+            let wantsGana=(desk.companionID ?? input.who)=="gana"
+            let hasPack=desk.records.subtree("workshop")["who"].string=="gana"
+            input.select(wantsGana && (hasPack || AssistantPass.resident() != nil) ? "gana":"clone")
+        } else {
             let previousDay=input.personalStats.field("today")
             let previousBonus=input.personalStats.number("practicePaid")
             input.awardFocus(library.data.focusHistory,catalog)
@@ -349,9 +350,15 @@ extension StudyDeskData {
         }
         #if DEBUG
         if let shot=CalixScreenshot.page,["cottage","atelier","cottage-map","loot","interior","souvenir","forge","craft","garden","cocoa","closet","vista","medals"].contains(shot),input.name.isEmpty {input=CottageChecks.display(catalog)
-            if shot=="cocoa" {input.who="gana";input.name="코코아 다락방";input.room.plan=nil}
+            if shot=="cocoa" {input.select(desk.iPhoneCompanion);input.name="코코아 다락방";input.room.plan=nil}
         }
         #endif
+        if state.who != input.who || state.hasPC != input.hasPC {
+            preview=nil
+            lastPrize=nil
+            issue=""
+            reaction=FriendBeat()
+        }
         state=input
         readHonors()
     }

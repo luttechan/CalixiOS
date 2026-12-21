@@ -157,12 +157,9 @@ struct AssistantChoice:View {
                 }
             }
             if !status.isEmpty {Section{Text(status).font(.subheadline).accessibilityLabel(status)}}
-        }.navigationTitle("어시스턴트").navigationBarTitleDisplayMode(.inline)
+        }.navigationTitle("Aurora 연동 과수원").navigationBarTitleDisplayMode(.inline)
             .onAppear{
                 unlocked=AssistantPass.resident() != nil
-                #if DEBUG
-                if CalixScreenshot.page=="assistant-choice" {unlocked=true}
-                #endif
             }
             .onDisappear{pass=""}
     }
@@ -180,7 +177,7 @@ struct AssistantChoice:View {
         guard id=="clone" || installed || unlocked else{return}
         let ok=library.revise {desk in
             desk.companionID=id
-            desk.localRoom?.select(id)
+            desk.deviceOrchardActive = false
             desk.connectedRoom?.select(id)
         }
         if ok {preview=FriendBeat(action:"greet")}

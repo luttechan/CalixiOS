@@ -31,7 +31,7 @@ struct CalixMore: View {
         case "scholar":AcademicDesk(library:library,mode:.scholar)
         case "papers","lab-map","lab-note": PaperDesk(library: library)
         case "ocr","export","scan","shelf","epub", "interpreter", "editor", "review", "pdfindex": InterpreterDesk(library:library)
-        case "assistant-choice":AssistantChoice(library:library)
+        case "assistant-choice":VesperCompanions(library:library)
         case "orchard","garden","cocoa","closet","medals","vista": CottageDesk(library:library,garden:true)
         case "cottage","loot","atelier","cottage-map","craft","forge","interior","souvenir": CottageDesk(library:library)
         case "photo": PhotoTransferDesk(library:library){_ in}
@@ -613,7 +613,7 @@ private struct CalixSettings: View {
                     .tint(theme.accent)
             }
             Section("별빛 과수원") {
-                NavigationLink {AssistantChoice(library:library)}label:{Label("어시스턴트",systemImage:"person.2")}
+                NavigationLink {VesperCompanions(library:library)}label:{Label("어시스턴트",systemImage:"person.2")}
             }
             notificationSection
             schoolSection
