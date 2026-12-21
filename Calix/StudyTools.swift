@@ -9,6 +9,7 @@ private struct DailyTotal: Identifiable {
     var id:Date { day }
 }
 struct StudyTrends:View {
+    @Environment(\.locale) private var locale
     let library:CalixLibrary
     @State private var span = 7
     @State private var offset = 0
@@ -32,7 +33,7 @@ struct StudyTrends:View {
                 HStack {
                     Button { offset += 1; selected = nil } label:{Image(systemName:"chevron.left")}.accessibilityLabel("이전 기간")
                     Spacer()
-                    Text((list.first?.day ?? .now).formatted(.dateTime.month().day()) + " – " + (list.last?.day ?? .now).formatted(.dateTime.month().day())).font(.subheadline)
+                    Text((list.first?.day ?? .now).formatted(.dateTime.month().day().locale(locale)) + " – " + (list.last?.day ?? .now).formatted(.dateTime.month().day().locale(locale))).font(.subheadline)
                     Spacer()
                     Button {offset -= 1; selected = nil} label:{Image(systemName:"chevron.right")}.disabled(offset==0).accessibilityLabel("다음 기간")
                 }.buttonStyle(.borderless)
@@ -41,7 +42,7 @@ struct StudyTrends:View {
                         .foregroundStyle(library.data.preferences.theme.accent.gradient).cornerRadius(3)
                 }.chartXSelection(value:$selected).frame(height:186).padding(.vertical,8)
                 if let selected, let item = list.first(where:{Calendar.current.isDate($0.day,inSameDayAs:selected)}) {
-                    LabeledContent(item.day.formatted(date:.abbreviated,time:.omitted),value:deskTime(item.seconds))
+                    LabeledContent(item.day.formatted(.dateTime.year().month().day().locale(locale)),value:deskTime(item.seconds))
                 }
                 LabeledContent("하루 평균",value:deskTime(total/span))
                 LabeledContent("10분 이상 공부한 날",value:"\(list.filter{$0.seconds>=600}.count)일")
@@ -51,14 +52,15 @@ struct StudyTrends:View {
             }
             Section("날짜별 합계") {
                 ForEach(Array(list.reversed()).filter{$0.seconds>0}) { d in
-                    LabeledContent(d.day.formatted(date:.abbreviated,time:.omitted),value:deskTime(d.seconds))
+                    LabeledContent(d.day.formatted(.dateTime.year().month().day().locale(locale)),value:deskTime(d.seconds))
                 }
             }
-        }.navigationTitle("학습 통계")
+        }.studySurface().navigationTitle("학습 통계")
     }
 }
 
 struct ExamDesk:View {
+    @Environment(\.locale) private var locale
     let library:CalixLibrary
     @State private var minutes = 60
     @State private var title = ""
@@ -97,6 +99,7 @@ struct ExamDesk:View {
                 Button("시험 화면으로 돌아가기") { full = true }
                 Text(start.addingTimeInterval(Double(desk.examDuration)),style:.time)
             } else {
+                DeskBanner(symbol:"timer",title:"\(minutes)분",detail:title.trimmed.isEmpty ? "모의고사 제한 시간" : title)
                 Section("시험 설정") {
                     Menu("시험 선택") {
                         ForEach(presets.indices,id:\.self){ i in
@@ -119,11 +122,12 @@ struct ExamDesk:View {
                 }
             }
             Section("응시 기록") {
+                if history.isEmpty { Label("아직 응시 기록이 없습니다.",systemImage:"doc.text").foregroundStyle(.secondary) }
                 ForEach(history,id:\.self){ row in
                     let label = row.field("title").isEmpty ? row["paper"]?["title"].string ?? "" : row.field("title")
                     VStack(alignment:.leading,spacing:6) {
                         Text(label).font(.headline)
-                        Text(Date(timeIntervalSince1970:Double(row.number("stamp"))/1000).formatted() + "  " + deskTime(row.number("spent")/1000)).font(.caption)
+                        Text(Date(timeIntervalSince1970:Double(row.number("stamp"))/1000).formatted(.dateTime.month().day().hour().minute().locale(locale)) + "  " + deskTime(row.number("spent")/1000)).font(.caption)
                         let mark = row["assessment"]?["overall"].string ?? row.field("score")
                         if !mark.isEmpty {Text("점수 \(mark)")}
                         let memo = row["assessment"]?["note"].string ?? row.field("note")
@@ -145,7 +149,7 @@ struct ExamDesk:View {
                     }.padding(.vertical,4)
                 }
             }
-        }.navigationTitle("실전 모의고사")
+        }.studySurface().navigationTitle("실전 모의고사")
         .fullScreenCover(isPresented:$full) {
             if let start = desk.examStart {
                 TimelineView(.periodic(from:.now,by:1)) { now in
@@ -206,7 +210,7 @@ struct PaperDesk:View {
                     }.padding(.vertical,6)
                 }.buttonStyle(.plain)
             }
-        }.navigationTitle("연구실").searchable(text:$query,prompt:"제목, 저자, DOI, 인용문")
+        }.studySurface().navigationTitle("연구실").searchable(text:$query,prompt:"제목, 저자, DOI, 인용문")
         .sheet(isPresented:$draft) {
             NavigationStack{
                 Form {
@@ -309,6 +313,6 @@ struct OrchardDesk:View {
                     LabeledContent("집중 포인트",value:stats.field("paidBalance")+" P")
                 }
             }
-        }.navigationTitle("별빛 과수원")
+        }.studySurface().navigationTitle("별빛 과수원")
     }
 }

@@ -117,7 +117,11 @@ struct VesperBackdrop: View {
             let spread = max(300, min(proxy.size.width, proxy.size.height) * 1.28)
             ZStack {
                 Color(uiColor: .systemGroupedBackground)
-                if !reduceTransparency {
+                if !reduceTransparency && theme == .vesper && dark {
+                    Color.black
+                    RadialGradient(colors:[Color(red:0.12,green:0.105,blue:0.20),.clear],
+                                   center:.topLeading,startRadius:0,endRadius:spread)
+                } else if !reduceTransparency {
                     LinearGradient(
                         colors: dark ? [
                             Color(hue: 0.62, saturation: 0.49, brightness: 0.15),
@@ -197,4 +201,16 @@ extension View {
     func vesperSurface(featured: Bool = false) -> some View {
         modifier(VesperSurface(featured: featured))
     }
+}
+
+private struct StudySurface: ViewModifier {
+    @Environment(\.vesperTheme) private var theme
+    func body(content: Content) -> some View {
+        content.scrollContentBackground(.hidden).background {
+            VesperBackdrop(theme:theme).ignoresSafeArea()
+        }
+    }
+}
+extension View {
+    func studySurface() -> some View { modifier(StudySurface()) }
 }

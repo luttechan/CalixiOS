@@ -244,7 +244,7 @@ struct MobileCloudView: View {
                 if last.conflicts.count > 0 { Text("플래너 검토 \(last.conflicts.count)건") }
             } footer: { Text("사진, 첨부 파일, 비밀 일기 제외. 건강 기록은 Aurora에서 별도 동의한 경우에만 연동됩니다.") }
         }
-        .navigationTitle("CalixCloud")
+        .studySurface().navigationTitle("CalixCloud")
         .confirmationDialog("학점, 일반 일기, 일정, 학습 및 플래너 변경 사항을 이 계정으로 전송합니다.",isPresented:$confirmed,titleVisibility:.visible) {
             Button("동기화",action:sync)
             Button("취소",role:.cancel) {}

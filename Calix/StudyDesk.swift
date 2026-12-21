@@ -21,6 +21,7 @@ extension CalixLibrary {
 }
 struct DeskBanner: View {
     let symbol, title, detail: String
+    @Environment(\.vesperTheme) private var theme
     var body: some View {
         HStack(spacing:16) {
             Image(systemName:symbol).font(.title2).frame(width:52,height:52)
@@ -31,7 +32,7 @@ struct DeskBanner: View {
             }
             Spacer(minLength:0)
         }.padding(20).foregroundStyle(.white)
-         .background(LinearGradient(colors:[Color(red:0.09,green:0.14,blue:0.24),Color(red:0.18,green:0.27,blue:0.41)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:22))
+         .background(LinearGradient(colors:[Color(hue:theme.hue,saturation:0.39,brightness:0.30),Color(hue:theme.secondaryHue,saturation:0.46,brightness:0.18)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:22))
          .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
     }
 }
@@ -149,7 +150,7 @@ struct StudyDesk: View {
                 }
             }
         }
-        .navigationTitle("플래너")
+        .studySurface().navigationTitle("플래너")
         .searchable(text:$query,prompt:"계획, 메모, 도서 검색")
         .sheet(item:$draft){ value in DeskEditor(library:library,kind:value.kind,row:value.row) }
     }
