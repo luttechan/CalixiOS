@@ -82,7 +82,11 @@ struct StudyDeskData: Codable {
     mutating func receive(_ incoming: MobileSnapshot, account: String, revision next: Int) {
         let refused = Set(incoming.snapshot.conflicts)
         for (key, edit) in sent {
-            if refused.contains("planner/" + key) { conflicts[key] = edit }
+            if refused.contains("planner/" + key) {
+                conflicts[key] = edits[key] ?? edit
+                edits[key] = nil
+                continue
+            }
             if edits[key] == edit { edits[key] = nil }
             else if edits[key] != nil { edits[key]?.base = incoming.versions[key] }
         }

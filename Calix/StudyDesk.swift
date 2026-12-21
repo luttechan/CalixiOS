@@ -137,10 +137,12 @@ struct StudyDesk: View {
                     ForEach(desk.conflicts.keys.sorted(),id:\.self) { key in
                         if let edit = desk.conflicts[key] {
                             let row = edit.value ?? [:]
+                            if edit.value == nil {Text("삭제 요청")} else if edit.kind=="care" {Text(["feed":"먹이 주기","water":"물 주기","pet":"쓰다듬기"][row.field("action")] ?? "돌보기")}
                             Text([row.field("title"),row.field("text"),row.field("oneLine"),row.field("note")].filter{!$0.isEmpty}.joined(separator:"\n"))
-                            Button("iPhone 변경 재적용") { library.revise { data in
+                            if edit.kind != "care" && desk.edits[key] == nil { Button("iPhone 변경 재적용") { library.revise { data in
                                 var change = edit; change.base = data.versions[key]; data.edits[key]=change; data.conflicts[key]=nil
                             } }
+                            }
                             Button("PC 기록 유지") { library.revise { $0.conflicts[key]=nil } }
                         }
                     }
@@ -232,6 +234,7 @@ private struct DeskEditor: View {
                 }
             }
         }
+        DailyReadings(row:$row)
         if !library.desk.health { Text("생활 기록은 건강 정보 동의 전까지 이 기기에만 저장됩니다.").font(.footnote) }
     }
     @ViewBuilder private var fields:some View {
@@ -329,6 +332,74 @@ private struct DeskEditor: View {
             .confirmationDialog("기록을 삭제할까요?",isPresented:$deletion,titleVisibility:.visible) {
                 Button("삭제",role:.destructive){ if library.revise({$0.save(kind,row,delete:true)}) {dismiss()} }
             }
+        }
+    }
+}
+
+
+private struct DailyReadings: View {
+    @Binding var row:DeskRow
+    @State private var kind = "pressure"
+    @State private var first = ""
+    @State private var second = ""
+    @State private var unit = "mg/dL"
+    @State private var instant = Date()
+    @State private var note = ""
+    private var field:String {kind=="dose" ? "doses":"readings"}
+    private var items:[DeskValue] {row[field]?.array ?? []}
+    private func label(_ v:DeskValue) -> String {
+        let r = v.object
+        if field=="doses" {return r.field("name") + (r.field("state")=="taken" ? " 복용":" 건너뜀")}
+        if r.field("kind")=="pressure" {return "\(r.field("systolic")) / \(r.field("diastolic")) mmHg"}
+        return "\(r.field("value")) \(r.field("unit"))"
+    }
+    private var draft:DeskValue? {
+        guard items.count < 256 else {return nil}
+        var r:DeskRow = ["at":.text(deskClock(instant)),"note":.text(String(note.prefix(160)))]
+        if kind=="pressure" {
+            guard let a=Int(first),let b=Int(second),(1...999).contains(a),(1...999).contains(b) else {return nil}
+            r["kind"] = .text(kind); r["systolic"] = .whole(a); r["diastolic"] = .whole(b)
+        } else if kind=="glucose" {
+            guard let a=Double(first.replacingOccurrences(of:",",with:".")),a>=0.01,a<=9999.99 else {return nil}
+            r["kind"] = .text(kind);r["unit"] = .text(unit);r["value"] = .real((a*100).rounded()/100)
+        } else {
+            guard !first.trimmed.isEmpty,first.count<=80 else {return nil}
+            r["name"] = .text(first.trimmed);r["state"] = .text("taken")
+        }
+        return .map(r)
+    }
+    var body:some View {
+        Section("건강 기록") {
+            ForEach(items.indices,id:\.self){ i in
+                let item = items[i]
+                HStack {
+                    Text(item["at"].string).font(.caption.monospacedDigit())
+                    VStack(alignment:.leading) {
+                        Text(label(item))
+                        if !item["note"].string.isEmpty { Text(item["note"].string).font(.caption).foregroundStyle(.secondary) }
+                    }
+                    Spacer()
+                    Button(role:.destructive) {
+                        var copy=items
+                        if copy.indices.contains(i) {copy.remove(at:i);row[field] = .list(copy)}
+                    } label:{Image(systemName:"minus.circle")}.buttonStyle(.borderless).accessibilityLabel("기록 삭제")
+                }
+            }
+            Picker("항목",selection:$kind) {
+                Text("혈압").tag("pressure");Text("혈당").tag("glucose");Text("복약").tag("dose")
+            }.pickerStyle(.segmented).onChange(of:kind) {_,_ in first=""; second="";note=""}
+            DatePicker("시각",selection:$instant,displayedComponents:.hourAndMinute)
+            if kind=="pressure" {
+                TextField("수축기 혈압",text:$first).keyboardType(.numberPad)
+                TextField("이완기 혈압",text:$second).keyboardType(.numberPad)
+            } else if kind=="glucose" {
+                TextField("혈당",text:$first).keyboardType(.decimalPad)
+                Picker("단위",selection:$unit){ Text("mg/dL").tag("mg/dL");Text("mmol/L").tag("mmol/L") }
+            } else {TextField("복용한 약",text:$first)}
+            TextField("메모",text:$note)
+            Button("기록 추가") {
+                if let draft { row[field] = .list(items+[draft]);first="";second="";note="" }
+            }.disabled(draft == nil)
         }
     }
 }

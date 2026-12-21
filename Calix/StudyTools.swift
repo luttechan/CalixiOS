@@ -113,6 +113,7 @@ struct ExamDesk:View {
                     Stepper("순수 시험 시간 \(minutes)분",value:$minutes,in:1...720)
                     if library.data.focus != nil { Text("집중 타이머 실행 중").foregroundStyle(.secondary) }
                     Button("시험 시작") {
+                        guard library.data.focus == nil, desk.examStart == nil else {return}
                         if library.revise({ $0.examStart = Date(); $0.examDuration = minutes*60; $0.examTitle = title.trimmed }) { full = true }
                     }.disabled(library.data.focus != nil || title.trimmed.isEmpty || title.count>90)
                 }
@@ -133,6 +134,7 @@ struct ExamDesk:View {
                                 TextField("오답과 소감",text:$note,axis:.vertical)
                                 Button("저장") {
                                     var item = row
+                                    item["assessment"] = nil
                                     item["score"] = .text(score); item["note"] = .text(String(note.prefix(2500)))
                                     if library.revise({$0.save("exam",item)}){reviewID=""}
                                 }.disabled(!score.isEmpty && !(0...100).contains(Double(score) ?? -1))

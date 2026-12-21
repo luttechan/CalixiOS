@@ -30,7 +30,9 @@ struct CalixApp: App {
                             switch URL(string:route.code)?.host == "open" ? URL(string:route.code)?.path ?? "" : "" {
                             case "/planner": StudyDesk(library:library)
                             case "/calendar": CalixCalendar(library:library)
-                            case "/study": CalixStudy(library:library)
+                            case "/study":
+                                if library.desk.examStart != nil { ExamDesk(library:library) }
+                                else { CalixStudy(library:library) }
                             default: AuroraLinkView(library: library, initialCode: route.code)
                             }
                         }

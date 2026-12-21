@@ -315,6 +315,7 @@ final class CalixLibrary {
             scheduleStudyAlerts()
         } catch {
             unavailable = true
+            publishWidget()
             issue = "저장한 데이터를 열지 못했습니다. 기기 잠금을 해제하고 다시 시도하세요."
         }
     }
@@ -329,7 +330,7 @@ final class CalixLibrary {
         #endif
         do {
             try vault.save(updated)
-            let schedulesChanged = updated.events != data.events || updated.preferences.notify != data.preferences.notify ||
+            let schedulesChanged = updated.preferences.lockOnBackground != data.preferences.lockOnBackground || updated.events != data.events || updated.preferences.notify != data.preferences.notify ||
                 updated.preferences.notifyMinutes != data.preferences.notifyMinutes || updated.preferences.notifySound != data.preferences.notifySound ||
                 updated.preferences.urgentMinutes != data.preferences.urgentMinutes ||
                 updated.preferences.urgentReminders != data.preferences.urgentReminders ||
@@ -513,7 +514,7 @@ extension CalixLibrary {
         var summary = [String:Int]()
         if !unavailable && data.preferences.widgetSummary == true && !data.preferences.lockOnBackground {
             let calendar = Calendar.current
-            summary["updated"] = Int(Date().timeIntervalSince1970)
+            summary["updated"] = Int(calendar.startOfDay(for:.now).timeIntervalSince1970)
             summary["seconds"] = data.focusHistory.filter{ calendar.isDateInToday($0.started) }.reduce(0){$0+$1.seconds}
             summary["tasks"] = data.tasks.filter{!$0.done && $0.due.map(calendar.isDateInToday)==true}.count +
                 desk.items("block").filter{!$0.yes("done") && $0.field("day")==deskDate(.now)}.count

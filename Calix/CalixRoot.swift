@@ -274,6 +274,7 @@ struct CalixHome: View {
             let upcoming = pending.filter { DeadlineGroup.classify($0.due, now: now) == .week }.ordered
             VesperPage {
                 HomeScheduleCard(date: now, preference: library.data.preferences, today: today.count, overdue: overdue.count, openDeadlines: openDeadlines)
+                StudyShortcuts(library:library)
                 if !today.isEmpty || !overdue.isEmpty {
                     VesperSection(title: "확인할 일정") {
                         VesperEventRows(events: Array((today + Array(overdue.reversed())).prefix(5)), library: library, now: now)
@@ -952,5 +953,45 @@ private extension Array where Element == CalixEvent {
             let later = b.due ?? .distantFuture
             return earlier == later ? a.title.localizedCompare(b.title) == .orderedAscending : earlier < later
         }
+    }
+}
+
+
+private struct StudyShortcuts:View {
+    let library:CalixLibrary
+    @Environment(\.dynamicTypeSize) private var dynamic
+    private var minutes:Int {
+        library.data.focusHistory.lazy.filter{Calendar.current.isDateInToday($0.started)}.reduce(0){$0+$1.seconds}/60
+    }
+    private var remaining:Int {
+        library.desk.items("block").filter{!$0.yes("done") && $0.field("day")==deskDate(.now)}.count
+    }
+    private func card(_ icon:String,_ title:String,_ detail:String,_ tint:Color)->some View {
+        VStack(alignment:.leading,spacing:10) {
+            HStack {
+                Image(systemName:icon).font(.title3.weight(.medium)).foregroundStyle(tint)
+                Spacer()
+                Image(systemName:"chevron.right").font(.caption2.bold()).foregroundStyle(.secondary)
+            }
+            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+            Text(detail).font(.system(.headline,design:.rounded)).monospacedDigit()
+        }.padding(16).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading)
+         .background(tint.opacity(0.08),in:RoundedRectangle(cornerRadius:20,style:.continuous))
+         .overlay(RoundedRectangle(cornerRadius:20,style:.continuous).stroke(tint.opacity(0.16)))
+         .accessibilityElement(children:.combine)
+    }
+    var body:some View {
+        let layout = dynamic.isAccessibilitySize ? AnyLayout(VStackLayout(spacing:12)) : AnyLayout(HStackLayout(spacing:12))
+        layout {
+            NavigationLink { StudyDesk(library:library) } label: {
+                card("book.pages","플래너",remaining>0 ? "\(remaining)건 남음" : "오늘 기록",.teal)
+            }
+            NavigationLink {
+                if library.desk.examStart != nil { ExamDesk(library:library) }
+                else {CalixStudy(library:library)}
+            } label: {
+                card("timer","집중 시간",library.desk.examStart != nil ? "시험 진행 중" : library.data.focus == nil ? "\(minutes)분" : "집중 중",.indigo)
+            }
+        }.buttonStyle(.plain)
     }
 }

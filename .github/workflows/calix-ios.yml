@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: calix-ios-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/codex/vesper-cloud-study' }}
 
 jobs:
   simulator:
@@ -60,7 +60,20 @@ jobs:
           cat "$data/Documents/calix-smoke.txt"
           grep -Fx 'PASS' "$data/Documents/calix-smoke.txt"
           echo "TEST-REPLY=$(cat "$data/Documents/test-reply.txt")"
-          test -s "$data/Documents/test-reply.txt"
+          node - "$data/Documents/test-reply.txt" <<'NODE'
+          const fs = require('node:fs')
+          const crypto = require('node:crypto')
+          const assert = require('node:assert/strict')
+          const raw = Buffer.from(fs.readFileSync(process.argv[2],'utf8'),'base64')
+          const key = Buffer.from(Array.from({length:32},(_,i)=>i))
+          const decoder = crypto.createDecipheriv('aes-256-gcm',key,raw.subarray(0,12))
+          decoder.setAuthTag(raw.subarray(-16))
+          decoder.setAAD(Buffer.from('calix-mobile-v1|https://suoshfcspxexucqmgctj.supabase.co|11111111-1111-1111-1111-111111111111|vesper|2'))
+          const reply = JSON.parse(Buffer.concat([decoder.update(raw.subarray(12,-16)),decoder.final()]))
+          assert.equal(reply.workspace,'a'.repeat(32))
+          assert.equal(reply.edits[0].value.text,'회신')
+          console.log('Mobile fixture round trip passed')
+          NODE
           test -d "$app/PlugIns/CalixToday.appex"
           node tests/AuroraWire.fixture.cjs "$RUNNER_TEMP/aurora-fixture-link" &
           fixture=$!
