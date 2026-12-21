@@ -30,7 +30,7 @@ struct CalixMore: View {
         case "plans":AcademicDesk(library:library,mode:.plans)
         case "scholar":AcademicDesk(library:library,mode:.scholar)
         case "papers","lab-map","lab-note": PaperDesk(library: library)
-        case "scan","shelf","epub", "interpreter", "editor", "review", "pdfindex": InterpreterDesk(library:library)
+        case "ocr","export","scan","shelf","epub", "interpreter", "editor", "review", "pdfindex": InterpreterDesk(library:library)
         case "assistant-choice":AssistantChoice(library:library)
         case "orchard","garden","cocoa","closet","medals","vista": CottageDesk(library:library,garden:true)
         case "cottage","loot","atelier","cottage-map","craft","forge","interior","souvenir": CottageDesk(library:library)

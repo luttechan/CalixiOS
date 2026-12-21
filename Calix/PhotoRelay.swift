@@ -118,10 +118,27 @@ struct PrintVault {
     }
 }
 
+protocol PhotoNetwork {
+    func request<T:Decodable>(_ path:String,_ fields:[String:Any],bearer:String?)async throws->T
+}
+extension MobileExchange:PhotoNetwork{}
+@MainActor protocol PrintAccount:AnyObject {
+    var data:CalixData{get}
+    var desk:StudyDeskData{get}
+    var locked:Bool{get}
+    var unavailable:Bool{get}
+    func update(_ change:(inout CalixData)->Void)->Bool
+}
+extension CalixLibrary:PrintAccount{}
+
 struct PhotoRelay {
     let line:PhotoChannel
-    let service:MobileExchange
+    let service:any PhotoNetwork
     let token:String
+    let vault:PrintVault
+    init(line:PhotoChannel,service:any PhotoNetwork,token:String,vault:PrintVault = .local()){
+        self.line=line;self.service=service;self.token=token;self.vault=vault
+    }
     private func call<T:Decodable>(_ name:String,_ values:[String:String])async throws->T {
         var params=values
         params["p_channel"]=line.channel
@@ -129,13 +146,13 @@ struct PhotoRelay {
         catch ExchangeIssue.setup {throw PhotoIssue.setup}
         catch ExchangeIssue.large {throw PhotoIssue.large}
     }
-    @MainActor private func verify(_ library:CalixLibrary)throws{
+    @MainActor private func verify(_ library:any PrintAccount)throws{
         try Task.checkCancellation()
         guard !library.locked,!library.unavailable,library.desk.owner==line.owner,
               library.data.auroraLink?.workspace==line.workspace else{throw ExchangeIssue.mismatch}
         guard library.desk.photoChannel==line.channel else{throw PhotoIssue.pairing}
     }
-    @MainActor private func ack(_ id:String,_ digest:String,_ library:CalixLibrary)async throws->Bool{
+    @MainActor private func ack(_ id:String,_ digest:String,_ library:any PrintAccount)async throws->Bool{
         let tag=line.receiptPrefix+id
         try verify(library)
         guard library.desk.photoReceipts?[tag]==digest else{throw PhotoIssue.save}
@@ -146,20 +163,20 @@ struct PhotoRelay {
         }
         return false
     }
-    @MainActor func retry(_ library:CalixLibrary)async throws{
+    @MainActor func retry(_ library:any PrintAccount)async throws{
         try verify(library)
         for (key,digest) in library.desk.photoReceipts ?? [:] where key.hasPrefix(line.receiptPrefix) {
             _=try await ack(String(key.dropFirst(line.receiptPrefix.count)),digest,library)
         }
     }
-    @MainActor func perform(_ work:PhotoWork,_ library:CalixLibrary,progress:(String)->Void)async throws->String{
+    @MainActor func perform(_ work:PhotoWork,_ library:any PrintAccount,progress:(String)->Void)async throws->String{
         try await retry(library)
         switch work {
         case .send(let day,let id):
             guard library.data.studyPrints?[day]?.contains(id)==true,day<=deskDate(Date()) else{throw PhotoIssue.date}
             let local=line
             let packet=try await Task.detached(priority:.userInitiated){
-                var bytes=try CalixDisk().photo(id)
+                var bytes=try vault.read(id)
                 if bytes.count+38>PhotoChannel.limit{bytes=try CalixDisk.jpeg(bytes,limit:1440)}
                 return try local.seal(day:day,photo:bytes)
             }.value
@@ -176,7 +193,6 @@ struct PhotoRelay {
             let queue=items.filter{$0.sender==PhotoChannel.there}
             if queue.isEmpty{return "받을 사진이 없습니다."}
             var added=0,already=0,full=0,invalid=0
-            let vault=PrintVault.local()
             for (n,head) in queue.enumerated(){
                 try verify(library)
                 progress("사진 받는 중  \(n+1) / \(queue.count)")

@@ -93,12 +93,14 @@ struct InterpreterDesk:View {
             guard !started else{return}
             started=true
             #if DEBUG
-            if let test=CalixScreenshot.page,["interpreter","editor","review","pdfindex","epub"].contains(test),
+            if let test=CalixScreenshot.page,["interpreter","editor","review","pdfindex","epub","ocr","export"].contains(test),
                let sample=try? ReaderSession(library,test=="epub" ? TextChecks.example():StudioChecks.sample("Research notes",count:12)) {
                 session=sample
                 try? await Task.sleep(for:.milliseconds(440))
                 if test=="editor" {sample.openPanel = .tools}
                 if test=="review" {sample.openPanel = .review}
+                if test=="ocr"{sample.openPanel = .ocr}
+                if test=="export"{sample.openPanel = .text}
                 if test=="pdfindex" {sample.openPanel = .index}
                 return
             }

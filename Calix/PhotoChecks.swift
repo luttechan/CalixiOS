@@ -4,7 +4,7 @@ import CryptoKit
 
 enum PhotoChecks {
     // Public synthetic one-color fixtures from the Aurora test suite.
-    static func test()throws{
+    @MainActor static func test()async throws{
         let key=try MobileExchange.key("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8")
         let uid="11111111-1111-1111-1111-111111111111"
         let line=try PhotoChannel(owner:uid,workspace:String(repeating:"1",count:32),key:key)
@@ -31,6 +31,97 @@ enum PhotoChecks {
               try !vault.store(packet,ids:refs,commit:{$0==refs}),
               refs.count==1,files.count==1,
               (try? vault.store(packet,ids:(1...6).map{_ in UUID()},commit:{_ in true}))==nil,files.count==1 else{throw PhotoIssue.save}
+        try await delivery(line,head,body,packet)
+    }
+    @MainActor static func delivery(_ line:PhotoChannel,_ head:PhotoHead,_ body:String,_ sample:OpenPrint)async throws{
+        let mock=PostOffice(head:head,body:body,digest:sample.digest,channel:line.channel)
+        let device=SimulatorDevice(line)
+        var files=[UUID:Data]()
+        let vault=PrintVault(read:{id in guard let f=files[id] else{throw PhotoIssue.save};return f},write:{data in
+            let id=UUID();files[id]=data;return id
+        },discard:{id in files[id]=nil})
+        let relay=PhotoRelay(line:line,service:mock,token:"fixture",vault:vault)
+        device.locked=true
+        do{_=try await relay.perform(.receive,device){_ in};throw PhotoIssue.image}
+        catch ExchangeIssue.mismatch{}
+        device.locked=false
+        device.blockWrite=true
+        do{_=try await relay.perform(.receive,device){_ in};throw PhotoIssue.image}
+        catch PhotoIssue.save{}
+        guard files.isEmpty,mock.calls==["list","get"],device.desk.photoReceipts==nil else{throw PhotoIssue.image}
+        device.blockWrite=false
+        mock.disconnect=true
+        do{_=try await relay.perform(.receive,device){_ in};throw PhotoIssue.image}
+        catch ExchangeIssue.network{}
+        let receipt=line.receiptPrefix+head.id
+        guard files.count==1,mock.pending,device.desk.photoReceipts?[receipt]==sample.digest,
+              let id=device.data.studyPrints?[sample.day]?.first,files[id]==sample.photo else{throw PhotoIssue.image}
+        // Reconstruct only from committed state as on a cold launch.
+        let reloaded=SimulatorDevice(line)
+        reloaded.data=try JSONDecoder().decode(CalixData.self,from:JSONEncoder().encode(device.data))
+        mock.disconnect=false
+        try await relay.retry(reloaded)
+        guard mock.calls.suffix(2).allSatisfy({$0=="ack"}),!mock.pending,reloaded.desk.photoReceipts?[receipt]==nil else{throw PhotoIssue.image}
+        mock.pending=true
+        _=try await relay.perform(.receive,reloaded){_ in}
+        guard files.count==1,!mock.pending,reloaded.data.studyPrints?[sample.day]?.count==1 else{throw PhotoIssue.image}
+        _=try await relay.perform(.send(sample.day,id),reloaded){_ in}
+        guard files.count==1,mock.calls.last=="put" else{throw PhotoIssue.image}
+        mock.pending=true
+        reloaded.data.studyPrints?[sample.day]=(1...6).map{_ in UUID()}
+        _=try await relay.perform(.receive,reloaded){_ in}
+        guard mock.pending,mock.calls.last=="get",files.count==1 else{throw PhotoIssue.image}
+    }
+
+    @MainActor final class SimulatorDevice:PrintAccount {
+        var locked=false,unavailable=false,blockWrite=false
+        var data=CalixData()
+        var desk:StudyDeskData{data.studyDesk ?? StudyDeskData()}
+        init(_ line:PhotoChannel){
+            data.auroraLink=AuroraLinkState(workspace:line.workspace)
+            data.studyDesk=StudyDeskData()
+            data.studyDesk?.owner=line.owner
+            data.studyDesk?.photoChannel=line.channel
+        }
+        func update(_ change:(inout CalixData)->Void)->Bool{
+            guard !blockWrite,!locked else{return false}
+            change(&data)
+            return true
+        }
+    }
+    final class PostOffice:PhotoNetwork{
+        let head:PhotoHead
+        let body,digest,channel:String
+        var calls=[String]()
+        var pending=true,disconnect=false
+        init(head:PhotoHead,body:String,digest:String,channel:String){
+            self.head=head;self.body=body;self.digest=digest;self.channel=channel
+        }
+        func request<T:Decodable>(_ path:String,_ fields:[String:Any],bearer:String?)async throws->T{
+            guard bearer=="fixture",let params=fields as? [String:String],params["p_channel"]==channel,
+                  path.hasPrefix("/rest/v1/rpc/calix_photo_"),let endpoint=path.split(separator:"_").last else{throw PhotoIssue.image}
+            calls.append(String(endpoint))
+            var answer:Any
+            let same=params["p_sender"]==head.sender && params["p_id"]==head.id
+            switch endpoint{
+            case "list":
+                let list:[[String:Any]]=pending ? [["id":head.id,"bytes":head.bytes,"sender":head.sender]]:[]
+                answer=list
+            case "get":
+                guard same else{throw PhotoIssue.image}
+                answer=["body":body]
+            case "ack":
+                guard same,params["p_digest"]==digest else{throw PhotoIssue.image}
+                if disconnect{throw ExchangeIssue.network}
+                pending=false;answer=true
+            case "put":
+                guard Set(params.keys)==["p_channel","p_sender","p_id","p_body"],
+                      params["p_sender"]=="vesper",params["p_id"] != head.id,params["p_body"] != body else{throw PhotoIssue.image}
+                answer=true
+            default:throw PhotoIssue.image
+            }
+            return try JSONDecoder().decode(T.self,from:JSONSerialization.data(withJSONObject:answer,options:.fragmentsAllowed))
+        }
     }
 }
 #endif

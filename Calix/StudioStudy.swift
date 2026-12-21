@@ -10,6 +10,21 @@ struct Evidence:Identifiable {
     let term:String
 }
 enum ReadingLab {
+    static func newLines(_ source:String,comparedTo: String)->String{
+        func fold(_ line:String)->String{
+            line.folding(options:[.caseInsensitive,.widthInsensitive],locale:Locale(identifier:"ko_KR"))
+                .filter{!$0.isWhitespace}
+        }
+        let known=fold(String(comparedTo.prefix(500_000)))
+        var seen=Set(comparedTo.prefix(500_000).split(whereSeparator:\.isNewline).map{fold(String($0))})
+        return source.prefix(80_000).split(whereSeparator:\.isNewline).prefix(2000).compactMap{part->String? in
+            let row=String(part).trimmed,token=fold(row)
+            guard !token.isEmpty,seen.insert(token).inserted else{return nil}
+            if token.count>=6 && known.contains(token){return nil}
+            return row
+        }.joined(separator:"\n")
+    }
+
     static func extracts(_ rows:[(Int,String)]) -> [Evidence] {
         let tokenizer=NLTokenizer(unit:.sentence)
         var all=[(Int,String,[String])]()
@@ -84,6 +99,8 @@ struct StudioStudy:View {
     @State private var confirm=false
     @State private var outputImage:UIImage?
     @State private var imageCrop=false
+    @State private var cropped:Data?
+    @State private var loseDraft=false
     @State private var selectedOnly=false
     @State private var viewport=CGRect(x:0,y:0,width:1,height:1)
     private var cards:[ReaderCard] {session.book.cards}
@@ -137,6 +154,36 @@ struct StudioStudy:View {
                 let rows=cards.map{$0.tsv(title:session.book.title)}.joined(separator:"\n")
                 export(StudioOutput(Data(("#separator:tab\n#html:true\n"+rows).utf8),"Calix Cards.tsv",.tabSeparatedText))
             }
+        }
+    }
+    private var dirtyOCR:Bool{
+        mode == .ocr && (session.book.recognized[current] ?? "") != phrase
+    }
+    private func recognizeRegion(_ cropped:Data) {
+        guard session.copyable,worker==nil,!dirtyOCR,let image=UIImage(data:cropped)?.cgImage else{return}
+        let index=session.book.page
+        let original=(session.page?.string ?? "")+"\n"+(session.book.recognized[index] ?? "")
+        let langs=lang=="auto" ? ["ko-KR","ja-JP","en-US"]:[lang]
+        status="\(index+1)쪽 영역 인식 중"
+        position=index+1
+        worker=Task{@MainActor in
+            defer{worker=nil}
+            do{
+                let found=try await Task.detached(priority:.userInitiated){
+                    let output=try ReadingLab.recognize(image,langs:langs)
+                    return ReadingLab.newLines(output,comparedTo:original)
+                }.value
+                try Task.checkCancellation()
+                guard !session.library.locked,!session.library.unavailable else{return}
+                guard !found.isEmpty else{status="새로 인식한 문장이 없습니다.";return}
+                let result=[session.book.recognized[index] ?? "",found].filter{!$0.isEmpty}.joined(separator:"\n")
+                guard result.count<=80_000 else{status="쪽당 8만 자까지 저장할 수 있습니다.";return}
+                session.book.recognized[index]=result
+                phrase=result;current=index
+                session.persist()
+                status="\(index+1)쪽 인식문에 추가했습니다."
+            }catch is CancellationError{status="중단됨"}
+            catch{status="선택한 영역을 인식하지 못했습니다."}
         }
     }
     private func extract() {
@@ -198,13 +245,19 @@ struct StudioStudy:View {
             } else if !session.selecting.isEmpty {Toggle("선택한 구절만",isOn:$selectedOnly)}
             if !selectedOnly {LabeledContent("쪽 범위") {TextField("전체",text:$range).multilineTextAlignment(.trailing).autocorrectionDisabled()}}
             if worker==nil {
-                Button(mode == .ocr ? "문자 인식" : mode == .review ? "핵심 문장 찾기":"본문 추출",action:extract)
+                if mode == .ocr {
+                    Button("현재 쪽 영역 인식",systemImage:"viewfinder"){
+                        outputImage=session.page?.thumbnail(of:CGSize(width:2200,height:2800),for:.cropBox)
+                        if outputImage != nil{imageCrop=true}else{status="쪽을 읽지 못했습니다."}
+                    }.disabled(dirtyOCR)
+                }
+                Button(mode == .ocr ? "지정 범위 인식" : mode == .review ? "핵심 문장 찾기":"본문 추출",action:extract).disabled(dirtyOCR)
             } else {
                 ProgressView("\(position)쪽 처리 중")
                 Button("중단"){worker?.cancel()}
             }
         } footer: {
-            if mode == .ocr { Text("본문 또는 인식 기록이 있는 쪽은 건너뜁니다.") }
+            if mode == .ocr { Text(dirtyOCR ? "교정문을 저장하거나 취소하세요.":"범위 인식 시 본문이 있는 쪽은 건너뜁니다.") }
             else if !selectedOnly { Text("비워 두면 전체 문서") }
         }
     }
@@ -236,14 +289,15 @@ struct StudioStudy:View {
         if mode == .ocr && !recognized.isEmpty {
             Picker("인식한 쪽",selection:$current) {
                 ForEach(recognized,id:\.self){n in Text("\(n+1)쪽").tag(n)}
-            }.onChange(of:current){_,i in phrase=session.book.recognized[i] ?? ""}
+            }.onChange(of:current){_,i in phrase=session.book.recognized[i] ?? ""}.disabled(dirtyOCR || worker != nil)
         }
         if mode != .ocr || session.book.recognized[current] != nil {
             Section(mode == .ocr ? "인식문 교정":"본문") {
-                TextEditor(text:$phrase).frame(minHeight:180)
+                TextEditor(text:$phrase).frame(minHeight:180).disabled(worker != nil)
                 if mode == .ocr {
                     Button("교정문 저장"){session.book.recognized[current]=String(phrase.prefix(80000));session.persist();status="교정문 저장 완료"}
-                        .disabled(phrase.trimmed.isEmpty)
+                        .disabled(phrase.trimmed.isEmpty || !dirtyOCR || worker != nil)
+                    if dirtyOCR{Button("교정 취소"){phrase=session.book.recognized[current] ?? ""}}
                 }
                 HStack {
                     Button("복사"){UIPasteboard.general.string=phrase}
@@ -255,6 +309,7 @@ struct StudioStudy:View {
             }
         }
         if mode == .text {
+            InlinePictures(page:session.book.page,input:session.source,take:export)
             Section("쪽 이미지") {
                 Button("현재 쪽 영역 선택",systemImage:"crop"){
                     outputImage=session.page?.thumbnail(of:CGSize(width:2200,height:2800),for:.cropBox)
@@ -286,9 +341,27 @@ struct StudioStudy:View {
             } else {selectedOnly = !chosen.isEmpty;phrase=selectedOnly ? chosen:(session.page?.string ?? "")+(session.book.recognized[current] ?? "")}
         }
         .onDisappear{worker?.cancel()}
+        .interactiveDismissDisabled(dirtyOCR)
+        .toolbar{
+            if mode == .ocr {
+                ToolbarItem(placement:.cancellationAction){
+                    Button("닫기"){if dirtyOCR{loseDraft=true}else{session.openPanel=nil}}
+                }
+            }
+        }
+        .confirmationDialog("저장하지 않은 교정문을 삭제할까요?",isPresented:$loseDraft,titleVisibility:.visible){
+            Button("저장하지 않고 닫기",role:.destructive){session.openPanel=nil}
+            Button("계속 교정",role:.cancel){}
+        }
         .sheet(isPresented:$translate){ReaderTranslation(text:phrase)}
-        .sheet(isPresented:$imageCrop,onDismiss:{outputImage=nil}){
-            if let outputImage {ImageRegion(image:outputImage){bytes in imageCrop=false;export(StudioOutput(bytes,"Calix \(session.book.page+1).png",.png))}}
+        .sheet(isPresented:$imageCrop,onDismiss:{
+            outputImage=nil
+            if let found=cropped{cropped=nil
+                if mode == .ocr {recognizeRegion(found)}
+                else {export(StudioOutput(found,"Calix \(session.book.page+1).png",.png))}
+            }
+        }){
+            if let outputImage {ImageRegion(image:outputImage,reading:mode == .ocr){bytes in cropped=bytes;imageCrop=false}}
         }
         .fileExporter(isPresented:$send,document:file,contentType:file?.type ?? .plainText,defaultFilename:file?.name){r in
             if case .failure(let error)=r {status=error.localizedDescription}
@@ -298,13 +371,14 @@ struct StudioStudy:View {
 
 struct ImageRegion:View {
     let image:UIImage
+    let reading:Bool
     let save:(Data)->Void
     @State private var region=CGRect(x:0,y:0,width:1,height:1)
     @Environment(\.dismiss) private var dismiss
     var body:some View {
         NavigationStack {
             VStack {
-                Text("저장할 영역을 드래그하세요.").font(.caption)
+                Text(reading ? "인식할 영역을 드래그하세요.":"저장할 영역을 드래그하세요.").font(.caption)
                 Image(uiImage:image).resizable().scaledToFit().overlay {
                     GeometryReader{ g in
                         let box=region.applying(CGAffineTransform(scaleX:g.size.width,y:g.size.height))
@@ -319,10 +393,10 @@ struct ImageRegion:View {
                     }
                 }
                 Button("전체 선택"){region=CGRect(x:0,y:0,width:1,height:1)}
-            }.padding().navigationTitle("영역 캡처").navigationBarTitleDisplayMode(.inline)
+            }.padding().navigationTitle(reading ? "영역 인식":"영역 캡처").navigationBarTitleDisplayMode(.inline)
                 .toolbar{
                     ToolbarItem(placement:.cancellationAction){Button("취소"){dismiss()}}
-                    ToolbarItem(placement:.confirmationAction){Button("저장"){
+                    ToolbarItem(placement:.confirmationAction){Button(reading ? "인식":"저장"){
                         guard let cg=image.cgImage,let crop=cg.cropping(to:region.applying(CGAffineTransform(scaleX:CGFloat(cg.width),y:CGFloat(cg.height)))),
                               let data=UIImage(cgImage:crop).pngData() else {return}
                         save(data)

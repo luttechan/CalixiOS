@@ -22,6 +22,28 @@ enum StudioChecks {
         }
         return ReaderBytes(data:pdf,title:title)
     }
+    static func testEmbeddedJPEG(_ raw:Data)throws{
+        guard let image=UIImage(data:raw)?.cgImage else{throw Failure.failed("bitmap")}
+        let command="q 180 0 0 120 0 0 cm /Picture Do Q\n"
+        let parts=[
+            Data("<< /Type /Catalog /Pages 2 0 R >>".utf8),
+            Data("<< /Type /Pages /Count 1 /Kids [3 0 R] >>".utf8),
+            Data("<< /Type /Page /MediaBox [0 0 180 120] /Parent 2 0 R /Resources << /XObject << /Picture 4 0 R >> >> /Contents 5 0 R >>".utf8),
+            Data("<< /Type /XObject /Subtype /Image /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Width \(image.width) /Height \(image.height) /Length \(raw.count) >>\nstream\n".utf8)+raw+Data("\nendstream".utf8),
+            Data("<< /Length \(command.utf8.count) >>\nstream\n\(command)endstream".utf8)
+        ]
+        var bytes=Data("%PDF-1.4\n".utf8)
+        var table="xref\n0 6\n0000000000 65535 f \n"
+        for (i,value) in parts.enumerated(){
+            table+=String(format:"%010d 00000 n \n",bytes.count)
+            bytes.append(Data("\(i+1) 0 obj\n".utf8))
+            bytes.append(value)
+            bytes.append(Data("\nendobj\n".utf8))
+        }
+        bytes.append(Data((table+"trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n\(bytes.count)\n%%EOF\n").utf8))
+        guard let doc=PDFDocument(data:bytes),let page=doc.page(at:0),let item=InlinePrint.extract(page).first,
+              UIImage(data:item.thumbnail) != nil,item.bytes==raw else{throw Failure.failed("jpegStream")}
+    }
     static func test() throws {
         let blue=UIGraphicsImageRenderer(size:CGSize(width:180,height:120)).jpegData(withCompressionQuality:0.9){ ctx in
             UIColor.systemTeal.setFill();ctx.fill(CGRect(x:0,y:0,width:180,height:120))
@@ -33,6 +55,9 @@ enum StudioChecks {
               (try? ScannedSheet.pdf([],name:"Empty",fitA4:false))==nil,
               (try? ScannedSheet.pdf(Array(repeating:sheet,count:25),name:"Limit",fitA4:false))==nil,
               (try? ScannedSheet.prepare(Data("BAD".utf8)))==nil else{throw Failure.failed("scan")}
+        let recognized=ReadingLab.newLines("기존 문장\n칼릭스\n칼릭스\nSpacing\n続きです",comparedTo:"기존문장\nspacing")
+        guard recognized=="칼릭스\n続きです" else{throw Failure.failed("region")}
+        try testEmbeddedJPEG(blue)
         var mix=FolioPlan(FolioPage.pages("first",count:4))
         mix.selected=[mix.pages[1].id]
         try mix.insert(FolioPage.pages(pages.hash,count:2),atSelection:true)

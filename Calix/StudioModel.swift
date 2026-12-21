@@ -302,7 +302,7 @@ struct StudioOutput:FileDocument,Identifiable {
     let bytes:Data
     let name:String
     let type:UTType
-    static var readableContentTypes:[UTType]{[.pdf,.png,.plainText,.tabSeparatedText,.data]}
+    static var readableContentTypes:[UTType]{[.pdf,.png,.jpeg,.plainText,.tabSeparatedText,.data]}
     init(_ bytes:Data,_ name:String,_ type:UTType = .pdf) {self.bytes=bytes;self.name=name;self.type=type}
     init(configuration:ReadConfiguration) throws {
         guard let bytes=configuration.file.regularFileContents else {throw StudioIssue.invalid}

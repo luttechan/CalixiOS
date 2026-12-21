@@ -342,7 +342,7 @@ struct StudioReader:View {
         .sheet(item:$session.openPanel) { choice in
             NavigationStack {
                 panel(choice).tint(.indigo).navigationTitle(choice.rawValue).navigationBarTitleDisplayMode(.inline)
-                    .toolbar{ToolbarItem(placement:.cancellationAction){ if choice != .tools && choice != .print { Button("닫기"){session.openPanel=nil} } }}
+                    .toolbar{ToolbarItem(placement:.cancellationAction){ if choice != .tools && choice != .print && choice != .ocr { Button("닫기"){session.openPanel=nil} } }}
             }.presentationDragIndicator(.visible)
         }
     }
