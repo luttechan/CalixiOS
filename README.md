@@ -2,6 +2,10 @@
 
 iPhone용 Calix 학습 플래너. iOS 17 이상.
 
+[Vesper 0.5.9 다운로드](https://github.com/luttechan/CalixiOS/releases/tag/v0.5.9)　/　[Windows용 Aurora 1.10.3](https://github.com/luttechan/Calix/releases/tag/v1.10.3)
+
+GitHub 배포 파일은 **미서명 IPA**입니다. iPhone에 설치하려면 앱과 CalixToday 위젯에 서명하고 같은 App Group을 지정해야 합니다.
+
 | 메뉴 | 주요 기능 |
 | --- | --- |
 | 홈과 일정 | 시계, 수업, 과제, 마감, 체크리스트, 시간표, 학점, 수강신청 계획 |
@@ -28,6 +32,8 @@ iPhone용 Calix 학습 플래너. iOS 17 이상.
 
 ### 캘린더 사진
 
+사진 전송은 [서버 전송함 설정](https://github.com/luttechan/Calix/blob/v1.10.3/supabase/migrations/202612210002_photo_transit.sql)이 완료된 환경에서 사용할 수 있습니다.
+
 최초 동기화 이후 **캘린더 사진**에서 날짜와 사진을 선택합니다. 반대쪽 기기에서 **받기**를 누르면 해당 날짜의 학습 달력에 저장합니다.
 
 * 암호화한 사진을 전송함에 임시 보관합니다. 두 기기가 동시에 접속할 필요는 없습니다.
@@ -41,6 +47,6 @@ Aurora **설정 → 기기 연동 → QR 생성**에서 발급한 QR을 Vesper *
 
 ## 빌드와 점검
 
-Xcode 26 이상에서 `Calix.xcodeproj`를 열고 `Calix` 스킴을 실행합니다. 실기기 설치에는 앱과 위젯의 서명 및 App Group 설정이 필요합니다. 선택 번역은 iOS 17.4 이상에서 지원합니다.
+Xcode 26 이상에서 `Calix.xcodeproj`를 열고 `Calix` 스킴을 실행합니다. 앱과 위젯은 `CalixVersion.xcconfig`의 버전과 빌드 번호를 공유합니다. 선택 번역은 iOS 17.4 이상에서 지원합니다.
 
 [시뮬레이터 검사](https://github.com/luttechan/CalixiOS/actions/workflows/calix-ios.yml)는 테스트 계정과 가상 자료로 화면과 저장 동작을 검증합니다. 운영 계정과 실기기에서의 동작은 별도로 확인합니다.

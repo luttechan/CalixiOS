@@ -2,7 +2,7 @@ name: Calix Vesper iPhone package
 
 on:
   push:
-    branches: [codex/vesper-next]
+    branches: [codex/vesper-next, codex/vesper-cloud-study]
   workflow_dispatch:
 
 permissions:
@@ -10,45 +10,65 @@ permissions:
 
 jobs:
   iphone:
-    runs-on: macos-15
-    timeout-minutes: 15
+    runs-on: macos-26
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
       - name: Build for physical iPhones
         run: |
-          xcodebuild -project Calix.xcodeproj -scheme Calix -configuration Release \
+          set -euo pipefail
+          xcodebuild -version
+          sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
+          test "${sdk%%.*}" -ge 26
+          xcodebuild -quiet -project Calix.xcodeproj -scheme Calix -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/Calix" \
             CODE_SIGNING_ALLOWED=NO build
       - name: Verify and package the device build
         id: package
         run: |
+          set -euo pipefail
           app="$RUNNER_TEMP/Calix/Build/Products/Release-iphoneos/Calix.app"
           plist="$app/Info.plist"
-          version=$(awk '$1 == "MARKETING_VERSION" {print $3}' Calix.xcconfig)
-          build=$(awk '$1 == "CURRENT_PROJECT_VERSION" {print $3}' Calix.xcconfig)
+          version=$(awk '$1 == "MARKETING_VERSION" {print $3}' CalixVersion.xcconfig)
+          build=$(awk '$1 == "CURRENT_PROJECT_VERSION" {print $3}' CalixVersion.xcconfig)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$build" =~ ^[0-9]+$ ]]
           name="Calix-Vesper-$version-iPhone-Unsigned"
           plist_value() { /usr/libexec/PlistBuddy -c "Print $1" "$plist"; }
-          test "$(plist_value DTPlatformName)" = iphoneos
           test "$(plist_value CFBundleIdentifier)" = io.github.luttechan.calix.ios
           test "$(plist_value CFBundleDisplayName)" = 'Calix Vesper'
-          test "$(plist_value CFBundleShortVersionString)" = "$version"
-          test "$(plist_value CFBundleVersion)" = "$build"
-          xcrun vtool -show-build "$app/Calix" | grep -E 'platform[[:space:]]+IOS$'
-          xcrun lipo "$app/Calix" -verify_arch arm64
-          test ! -e "$app/embedded.mobileprovision"
+          widget="$app/PlugIns/CalixToday.appex"
+          for bundle in "$app" "$widget"; do
+            plist="$bundle/Info.plist"
+            test "$(plist_value DTPlatformName)" = iphoneos
+            test "$(plist_value CFBundleShortVersionString)" = "$version"
+            test "$(plist_value CFBundleVersion)" = "$build"
+            test ! -e "$bundle/embedded.mobileprovision"
+            plutil -lint "$bundle/PrivacyInfo.xcprivacy"
+            binary="$bundle/$(plist_value CFBundleExecutable)"
+            xcrun vtool -show-build "$binary" | grep -E 'platform[[:space:]]+IOS[[:space:]]*$'
+            xcrun lipo "$binary" -verify_arch arm64
+            echo "$(plist_value CFBundleIdentifier) $version ($build)"
+          done
+          test "$(plist_value CFBundleIdentifier)" = io.github.luttechan.calix.ios.today
           test -z "$(find "$app" -type f \( -iname '*.har' -o -iname '*.sqlite*' -o -iname '*.db' -o -iname '*.calix' \) -print -quit)"
           mkdir -p "$RUNNER_TEMP/package/Payload"
           ditto "$app" "$RUNNER_TEMP/package/Payload/Calix.app"
           cd "$RUNNER_TEMP/package"
           /usr/bin/zip -qry "$RUNNER_TEMP/$name.ipa" Payload
           /usr/bin/unzip -tq "$RUNNER_TEMP/$name.ipa"
+          cd "$RUNNER_TEMP"
+          shasum -a 256 "$name.ipa" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
           echo "name=$name" >> "$GITHUB_OUTPUT"
       - name: Upload the IPA
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: ${{ steps.package.outputs.name }}
-          path: ${{ runner.temp }}/${{ steps.package.outputs.name }}.ipa
+          path: |
+            ${{ runner.temp }}/${{ steps.package.outputs.name }}.ipa
+            ${{ runner.temp }}/SHA256SUMS.txt
+          compression-level: 0
           if-no-files-found: error
           retention-days: 14
