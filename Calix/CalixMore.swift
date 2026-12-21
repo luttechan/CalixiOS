@@ -34,6 +34,7 @@ struct CalixMore: View {
         case "assistant-choice":AssistantChoice(library:library)
         case "orchard","garden","cocoa","closet","medals","vista": CottageDesk(library:library,garden:true)
         case "cottage","loot","atelier","cottage-map","craft","forge","interior","souvenir": CottageDesk(library:library)
+        case "photo": PhotoTransferDesk(library:library){_ in}
         case "cloud": MobileCloudView(library: library)
         case "conflict": MobileConflicts(library:library)
         case "anki": RecallDeck(library:library)

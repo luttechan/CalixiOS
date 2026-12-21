@@ -66,6 +66,7 @@ enum CalixScreenshot {
         """
         let report: String
         do {
+            try PhotoChecks.test()
             try RecallChecks.test()
             try MailChecks.test()
             try SoundChecks.test()
@@ -478,7 +479,7 @@ enum CalixScreenshot {
         case "deadlines", "deadlines-light", "deadlines-large": 1
         case "calendar": 2
         case "courses": 3
-        case "more", "aurora-link", "timetable", "checklist", "grades", "study", "settings", "syncing", "attendance", "journal", "secret", "desk", "trends", "exam", "papers", "epub", "interpreter", "editor", "review", "pdfindex", "orchard", "cloud", "cottage", "garden", "atelier", "interior", "loot", "cottage-map", "craft", "forge", "souvenir", "assistant-choice", "cocoa", "paper-setup", "sitting", "omr", "lab-map", "lab-note", "plans", "scholar", "diet", "remedy", "month", "card", "petcard", "clock", "studying", "rest", "radio", "anki", "conflict", "closet", "medals", "vista": 4
+        case "more", "aurora-link", "timetable", "checklist", "grades", "study", "settings", "syncing", "attendance", "journal", "secret", "desk", "trends", "exam", "papers", "epub", "interpreter", "editor", "review", "pdfindex", "orchard", "cloud", "cottage", "garden", "atelier", "interior", "loot", "cottage-map", "craft", "forge", "souvenir", "assistant-choice", "cocoa", "paper-setup", "sitting", "omr", "lab-map", "lab-note", "plans", "scholar", "diet", "remedy", "month", "card", "petcard", "clock", "studying", "rest", "radio", "anki", "conflict", "closet", "medals", "vista", "photo": 4
         default: 0
         }
     }
@@ -546,6 +547,7 @@ enum CalixScreenshot {
         desk.records["planner"] = .map(["block":.list([.map(["id":.text("b1"),"title":.text("발표 자료 정리"),"day":.text(deskDate(now)),"at":.text("14:00"),"duration":.whole(40),"subject":.text("기업가정신")])])])
         try? LabChecks.fixture(&desk)
         PlannerChecks.fixture(&desk)
+        if page=="photo" {result.studyPrints=[deskDate(now):(1...4).map{_ in UUID()}]}
         if page=="anki" {
             let forecast:DeskValue = .map(["overdue":.whole(11),"pending":.whole(39),"tomorrow":.whole(33),"ifSkipped":.whole(72)])
             let decks:[DeskValue]=["일본어 어휘","영문법","경제학::중간고사"].enumerated().map{i,label in

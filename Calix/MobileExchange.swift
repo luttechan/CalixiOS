@@ -59,6 +59,8 @@ struct StudyDeskData: Codable {
     var edits: [String:DeskEdit] = [:]
     var sent: [String:DeskEdit] = [:]
     var pendingAck:String?
+    var photoChannel:String?
+    var photoReceipts:[String:String]?
     var conflicts: [String:DeskEdit] = [:]
     var health = false
     var syncedAt: Date?
@@ -154,7 +156,7 @@ struct MobileExchange {
         config.timeoutIntervalForResource = 70
         session = URLSession(configuration: config, delegate: CloudRedirect(), delegateQueue: nil)
     }
-    private func request<T:Decodable>(_ path: String, _ fields: [String:Any], bearer: String? = nil) async throws -> T {
+    func request<T:Decodable>(_ path: String, _ fields: [String:Any], bearer: String? = nil) async throws -> T {
         guard let url = URL(string: Self.project + path) else { throw ExchangeIssue.setup }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
@@ -246,6 +248,28 @@ struct MobileCloudView: View {
             Spacer(minLength:0)
         }.padding(.vertical,6)
     }
+    @State private var choosingPhoto=false
+    @State private var photoWork:PhotoWork?
+    @State private var progressText="동기화 중"
+    private var photoBound:Bool{last.owner != nil && last.photoChannel != nil}
+    private var waiting:Int{last.photoReceipts?.count ?? 0}
+    private var photoSection:some View{
+        Section {
+            Button{choosingPhoto=true}label:{
+                Label("Aurora로 보내기",systemImage:"arrow.up.right.square")
+            }.disabled(!ready || !photoBound || job != nil)
+            Button{sync(.receive)}label:{
+                Label("Aurora에서 받기",systemImage:"arrow.down.to.line")
+            }.disabled(!ready || !photoBound || job != nil)
+            if waiting>0{
+                Label("저장 완료, 서버 삭제 대기 \(waiting)장",systemImage:"clock.arrow.circlepath")
+                    .font(.footnote).foregroundStyle(.orange)
+            }
+        }header:{Text("캘린더 사진")}footer:{
+            if !photoBound{Text("첫 동기화 후 사진을 주고받을 수 있습니다.")}
+            else {Text("받은 기기에 저장되면 서버에서 삭제됩니다. 미수신 사진은 7일 후 만료됩니다.")}
+        }
+    }
     private var credentials:some View{
         Section{
             if bound{
@@ -277,7 +301,7 @@ struct MobileCloudView: View {
             credentials
             Section {
                 if job != nil {
-                    HStack(spacing:12){ProgressView();Text("동기화 중");Spacer();Button("취소",role:.cancel){job?.cancel()}}
+                    HStack(spacing:12){ProgressView();Text(progressText);Spacer();Button("취소",role:.cancel){job?.cancel()}}
                 }else{
                     Button{confirmed=true}label:{
                         Label("동기화",systemImage:"arrow.triangle.2.circlepath").font(.headline).frame(maxWidth:.infinity,minHeight:38)
@@ -291,17 +315,21 @@ struct MobileCloudView: View {
                     }
                 }
             }footer:{
-                Text("사진, 원본 파일, 비밀 일기 제외. 건강 기록은 Aurora에서 동의한 경우에만 동기화합니다.")
+                Text("일반 동기화에서 사진, 원본 파일, 비밀 일기 제외. 건강 기록은 Aurora에서 동의한 경우에만 포함됩니다.")
             }
+            photoSection
         }
         .studySurface().navigationTitle("CalixCloud")
+        .sheet(isPresented:$choosingPhoto,onDismiss:{
+            if let work=photoWork{photoWork=nil;sync(work)}
+        }){NavigationStack{PhotoTransferDesk(library:library){photoWork=$0}}.tint(.mint)}
         .onAppear{saved=MobileVault.exists()}
         .confirmationDialog("이 기기에서 로그인 정보를 지울까요?",isPresented:$disconnect,titleVisibility:.visible){
             Button("로그인 정보 삭제",role:.destructive){forget()}
             Button("취소",role:.cancel){}
         }message:{Text("학습 기록과 연동 계정은 유지됩니다.")}
         .confirmationDialog("학점, 일반 일기, 일정, 학습 및 플래너 변경 사항을 이 계정으로 전송합니다.",isPresented:$confirmed,titleVisibility:.visible) {
-            Button("동기화",action:sync)
+            Button("동기화"){sync()}
             Button("취소",role:.cancel) {}
         }
         .sheet(isPresented:$scan) {
@@ -317,16 +345,17 @@ struct MobileCloudView: View {
         .onDisappear { clear() }
         .onChange(of:phase) { _, p in if p == .background { clear() } }
     }
-    private func clear() { job?.cancel(); password = ""; code = "" }
-    private func sync() {
+    private func clear() { job?.cancel(); photoWork=nil; choosingPhoto=false; password = ""; code = "" }
+    private func sync(_ work:PhotoWork?=nil) {
         guard job == nil, !library.locked, !library.unavailable else { return }
         issue = ""; result = ""
+        progressText = work==nil ? "동기화 중":"사진 전송 중"
         job = Task { @MainActor in
             defer { job = nil; password = ""; code = "" }
             let service = MobileExchange()
             defer { service.session.invalidateAndCancel() }
             do {
-                guard await library.authenticate("학점과 개인 기록 동기화") else { return }
+                guard await library.authenticate(work==nil ? "학점과 개인 기록 동기화":"캘린더 사진 전송") else { return }
                 let oldOwner=last.owner,oldRevision=last.revision
                 let value:MobileAccess?
                 if bound{value=try MobileVault.read()}else{value=nil}
@@ -345,6 +374,21 @@ struct MobileCloudView: View {
                 let newAccess=MobileAccess(account:uid,refresh:auth.refresh_token,pairing:pairKey)
                 if value != nil{try MobileVault.store(newAccess)}
                 try Task.checkCancellation()
+                let workspace=library.data.auroraLink?.workspace
+                if let work {
+                    guard let workspace,oldOwner==uid,!library.locked,!library.unavailable else{throw PhotoIssue.pairing}
+                    let line=try PhotoChannel(owner:uid,workspace:workspace,key:key)
+                    guard line.channel==last.photoChannel else{throw ExchangeIssue.key}
+                    if keep && value==nil{try MobileVault.store(newAccess);saved=true}
+                    result=try await PhotoRelay(line:line,service:service,token:token).perform(work,library){progressText=$0}
+                    return
+                }
+                if waiting>0,let workspace,oldOwner==uid,
+                   let line=try? PhotoChannel(owner:uid,workspace:workspace,key:key),
+                   line.channel==last.photoChannel{
+                    try? await PhotoRelay(line:line,service:service,token:token).retry(library)
+                    try Task.checkCancellation()
+                }
                 let (packet,revision)=try await service.fetch(key:key,owner:uid,bearer:token)
                 try Task.checkCancellation()
                 guard !library.locked,!library.unavailable,last.owner==oldOwner,last.revision==oldRevision else{throw ExchangeIssue.mismatch}
@@ -355,7 +399,9 @@ struct MobileCloudView: View {
                 var desk = library.desk
                 guard desk.revision==last.revision,desk.owner==last.owner else { throw ExchangeIssue.mismatch }
                 if keep && value==nil{try MobileVault.store(newAccess);saved=true}
+                let photoChannel=try? PhotoChannel(owner:uid,workspace:packet.workspace,key:key).channel
                 if revision > desk.revision {
+                    desk.photoChannel=photoChannel
                     let before = library.data
                     desk.receive(packet,account:uid,revision:revision)
                     guard library.update({ data in
@@ -364,6 +410,9 @@ struct MobileCloudView: View {
                         data.auroraLink = link
                         data.studyDesk = desk
                     }) else { throw AuroraLinkError.save }
+                }
+                if library.desk.photoChannel != photoChannel{
+                    guard library.update({$0.studyDesk?.photoChannel=photoChannel}) else{throw AuroraLinkError.save}
                 }
                 var outgoing = AuroraWorkspace.offer(library.data,link,receipt:UUID().uuidString,name:"Vesper",includeMedia:false)
                 if packet.snapshot.readerVersion==1,packet.snapshot.readerSkipped==false,let shelf=library.data.readerShelf,shelf.share {
@@ -388,10 +437,11 @@ struct MobileCloudView: View {
                 }
                 result = "전송 완료. Aurora에서 Vesper 동기화를 실행하세요."
                 if link.conflicts > 0 { result += " 충돌 \(link.conflicts)건" }
-            } catch let error as ExchangeIssue { issue = error.rawValue }
+            } catch let error as PhotoIssue { issue=error.rawValue }
+            catch let error as ExchangeIssue { issue = error.rawValue }
             catch is CancellationError { issue = "동기화 취소" }
             catch AuroraLinkError.save { issue = "기기에 저장하지 못했습니다." }
-            catch { issue = "동기화를 완료하지 못했습니다. 연결과 앱 버전을 확인하세요." }
+            catch { issue = work==nil ? "동기화를 완료하지 못했습니다. 연결과 앱 버전을 확인하세요.":"사진 전송이 중단됐습니다. 연결 후 다시 시도하세요." }
         }
     }
 }
