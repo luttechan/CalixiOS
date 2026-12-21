@@ -94,7 +94,7 @@ struct AcademicFile:FileDocument {
             filename=(safe.isEmpty ? "Calix":String(safe.prefix(60)))+"."+ext
             content=UTType(filenameExtension:ext) ?? .data
             file=AcademicFile(data)
-            return await withCheckedContinuation{c in complete=c;exporting=true}
+            return await withCheckedContinuation{(c:CheckedContinuation<Bool,Never>) in complete=c;exporting=true}
         }
         throw CourseProblem.content
     }
