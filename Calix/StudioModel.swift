@@ -139,6 +139,7 @@ struct ReaderBook:Codable,Identifiable {
     var title:String
     var count:Int
     var lastOpened = Date()
+    var visits:Int?
     var page = 0
     var offset = 0
     var zoom:CGFloat = 1

@@ -204,7 +204,7 @@ struct CottageFriend:View {
             Ellipse().fill(.black.opacity(0.26)).frame(width:size*0.56,height:size*0.09).blur(radius:1)
             if let current {
                 Image(decorative:current,scale:1).resizable().interpolation(.high).scaledToFit()
-                    .frame(width:who=="gana" ? size*1.12:size,height:size*1.26,alignment:.bottom)
+                    .frame(width:who=="gana" ? size*0.94:size,height:who=="gana" ? size*1.06:size*1.26,alignment:.bottom)
                     .frame(width:size,height:size*1.26,alignment:.bottom)
 
             }

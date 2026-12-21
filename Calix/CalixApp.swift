@@ -66,6 +66,7 @@ enum CalixScreenshot {
         """
         let report: String
         do {
+            try LabChecks.test()
             try StudioChecks.test()
             try CottageChecks.test()
             try ExamChecks.test()
@@ -467,7 +468,7 @@ enum CalixScreenshot {
         case "deadlines", "deadlines-light", "deadlines-large": 1
         case "calendar": 2
         case "courses": 3
-        case "more", "aurora-link", "timetable", "checklist", "grades", "study", "settings", "syncing", "attendance", "journal", "secret", "desk", "trends", "exam", "papers", "interpreter", "editor", "review", "pdfindex", "orchard", "cloud", "cottage", "garden", "atelier", "interior", "loot", "cottage-map", "craft", "forge", "souvenir", "assistant-choice", "cocoa", "paper-setup", "sitting", "omr": 4
+        case "more", "aurora-link", "timetable", "checklist", "grades", "study", "settings", "syncing", "attendance", "journal", "secret", "desk", "trends", "exam", "papers", "interpreter", "editor", "review", "pdfindex", "orchard", "cloud", "cottage", "garden", "atelier", "interior", "loot", "cottage-map", "craft", "forge", "souvenir", "assistant-choice", "cocoa", "paper-setup", "sitting", "omr", "lab-map", "lab-note": 4
         default: 0
         }
     }
@@ -521,7 +522,7 @@ enum CalixScreenshot {
         var desk = StudyDeskData()
         desk.records["rewards"] = .map(["earnedTier":.whole(3),"current":.whole(0),"paidBalance":.whole(46),"streak":.whole(5),"stageGrowth":.whole(30),"next":.whole(80),"balance":.whole(46),"pets_left":.whole(3)])
         desk.records["planner"] = .map(["block":.list([.map(["id":.text("b1"),"title":.text("발표 자료 정리"),"day":.text(deskDate(now)),"at":.text("14:00"),"duration":.whole(40),"subject":.text("기업가정신")])])])
-        desk.records["research"] = .list([.map(["id":.text("p1"),"title":.text("기억과 학습의 간격 효과"),"author":.text("김하늘")])])
+        try? LabChecks.fixture(&desk)
         result.studyDesk = desk
         return result
     }

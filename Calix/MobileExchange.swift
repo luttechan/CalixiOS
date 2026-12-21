@@ -63,6 +63,7 @@ struct StudyDeskData: Codable {
     var syncedAt: Date?
     var exams: [DeskRow] = []
     var papers: [DeskRow] = []
+    var localGraduate:Bool?
     var favoriteFruit:Int?
     var companionID:String?
     var connectedRoom:Cottage?

@@ -36,6 +36,7 @@ import Translation
         let pdf=try bytes.document(password)
         var entry=library.data.readerShelf?.books[bytes.hash] ?? ReaderBook(id:bytes.hash,title:bytes.title,count:pdf.pageCount)
         entry.lastOpened=Date()
+        entry.visits=(entry.visits ?? 0)+1
         if let paper {entry.paperID=paper}
         entry.page = min(max(0,entry.page),pdf.pageCount-1)
         let points=library.data.readerShelf?.points[bytes.hash] ?? []

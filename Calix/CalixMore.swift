@@ -21,7 +21,7 @@ struct CalixMore: View {
         case "desk": StudyDesk(library: library)
         case "trends": StudyTrends(library: library)
         case "exam","paper-setup","sitting","omr": ExamDesk(library: library)
-        case "papers": PaperDesk(library: library)
+        case "papers","lab-map","lab-note": PaperDesk(library: library)
         case "interpreter", "editor", "review", "pdfindex": InterpreterDesk(library:library)
         case "assistant-choice":AssistantChoice(library:library)
         case "orchard","garden","cocoa": CottageDesk(library:library,garden:true)
