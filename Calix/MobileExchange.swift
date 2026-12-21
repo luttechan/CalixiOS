@@ -276,11 +276,11 @@ struct MobileCloudView: View {
                 Label("이 기기에 연결 정보 저장됨",systemImage:"lock.icloud").font(.subheadline)
                 Button("저장한 로그인 지우기",role:.destructive){disconnect=true}
             }else{
-                TextField("이메일",text:$email).keyboardType(.emailAddress).textInputAutocapitalization(.never)
+                TextField("이메일",text:$email,prompt:Text("이메일").foregroundColor(.secondary)).keyboardType(.emailAddress).textInputAutocapitalization(.never)
                     .autocorrectionDisabled().textContentType(.username)
-                SecureField("비밀번호",text:$password).textContentType(.password)
+                SecureField("비밀번호",text:$password,prompt:Text("비밀번호").foregroundColor(.secondary)).textContentType(.password)
                 HStack {
-                    SecureField("iPhone 연결 키",text:$code)
+                    SecureField("iPhone 연결 키",text:$code,prompt:Text("iPhone 연결 키").foregroundColor(.secondary))
                         .autocorrectionDisabled().textInputAutocapitalization(.never)
                     Button { scan = true } label:{ Image(systemName:"qrcode.viewfinder").frame(width:40,height:40) }
                         .accessibilityLabel("연결 키 스캔")
@@ -305,7 +305,7 @@ struct MobileCloudView: View {
                 }else{
                     Button{confirmed=true}label:{
                         Label("동기화",systemImage:"arrow.triangle.2.circlepath").font(.headline).frame(maxWidth:.infinity,minHeight:38)
-                    }.buttonStyle(.borderedProminent).disabled(!ready)
+                    }.buttonStyle(.borderedProminent).tint(.mint).foregroundStyle(ready ? Color.black:.secondary).disabled(!ready)
                 }
                 if !issue.isEmpty {Text(issue).foregroundStyle(.orange)}
                 if !result.isEmpty {Text(result)}

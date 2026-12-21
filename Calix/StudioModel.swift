@@ -260,6 +260,14 @@ struct FolioPlan {
     }
     mutating func undo() { if let p=previous.popLast(){future.append(pages);pages=p;selected=[]} }
     mutating func redo() { if let p=future.popLast(){previous.append(pages);pages=p;selected=[]} }
+    mutating func insert(_ rows:[FolioPage],atSelection:Bool)throws{
+        guard !rows.isEmpty else{throw StudioIssue.noPage}
+        let position=atSelection ? (pages.lastIndex{selected.contains($0.id)} ?? pages.count-1)+1:pages.count
+        var next=pages
+        next.insert(contentsOf:rows,at:position)
+        try set(next)
+        selected=Set(rows.map(\.id))
+    }
     mutating func move(_ from:IndexSet,to:Int)throws {
         guard (0...pages.count).contains(to),from.allSatisfy({pages.indices.contains($0)}) else {throw StudioIssue.bounds}
         var list=pages

@@ -11,6 +11,8 @@ struct InterpreterDesk:View {
     @State private var loading=false
     @State private var started=false
     @State private var openPicker=false
+    @State private var acquisition=false
+    @State private var created:ReaderBytes?
     @State private var password=""
     @State private var encrypted:ReaderBytes?
     @State private var prompt=false
@@ -101,6 +103,9 @@ struct InterpreterDesk:View {
                 return
             }
             #endif
+            #if DEBUG
+            if CalixScreenshot.page=="scan"{acquisition=true;return}
+            #endif
             if let url=initialURL {open(url)}
             else if paperID != nil,entries.count==1,let first=entries.first {resume(first)}
         }
@@ -159,6 +164,9 @@ struct InterpreterDesk:View {
                         Image(systemName:"chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary)
                     }.padding(.vertical,14)
                 }.buttonStyle(.plain)
+                Button {expected=nil;acquisition=true}label:{
+                    Label("사진 또는 스캔으로 PDF 만들기",systemImage:"doc.viewfinder").frame(minHeight:36)
+                }.tint(.mint)
             }
             if paperID==nil {sharingControls}
             if !issue.isEmpty {
@@ -206,6 +214,10 @@ struct InterpreterDesk:View {
                     .padding(28).background(.regularMaterial,in:.rect(cornerRadius:20))
             }
         }
+        .sheet(isPresented:$acquisition,onDismiss:{
+            if let created,!library.locked,!library.unavailable{reset();unlock(created)}
+            created=nil
+        }){PageCapture(inserting:false){created=$0}}
         .fileImporter(isPresented:$openPicker,allowedContentTypes:paperID==nil ? BoundText.supported:[.pdf]) {result in
             switch result {case .success(let url):open(url,match:expected)
             case .failure(let error):if (error as NSError).code != NSUserCancelledError{issue="파일을 열지 못했습니다."}}

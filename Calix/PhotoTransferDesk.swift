@@ -58,7 +58,9 @@ struct PhotoTransferDesk:View {
                                 }.clipShape(RoundedRectangle(cornerRadius:18))
                                 .overlay(alignment:.topTrailing){
                                     Image(systemName:chosen ? "checkmark.circle.fill":"circle").font(.title2)
-                                        .foregroundStyle(chosen ? Color.mint:.white,.black.opacity(0.45)).shadow(radius:3).padding(10)
+                                        .foregroundStyle(chosen ? Color.black:.white,chosen ? Color.mint:.clear)
+                                        .background(Circle().fill(chosen ? Color.mint:.black.opacity(0.44)))
+                                        .padding(10)
                                 }
                                 .overlay(RoundedRectangle(cornerRadius:18).strokeBorder(chosen ? Color.mint:.clear,lineWidth:3))
                         }.buttonStyle(.plain).disabled(thumbs[id]==nil)
@@ -83,7 +85,7 @@ struct PhotoTransferDesk:View {
                 guard let selection,ids.contains(selection) else{return}
                 deliver(.send(day,selection));dismiss()
             }label:{
-                Label("선택한 사진 보내기",systemImage:"arrow.up.circle.fill").font(.headline).frame(maxWidth:.infinity,minHeight:38)
+                Label("선택한 사진 보내기",systemImage:"arrow.up.circle.fill").font(.headline).foregroundStyle(selection==nil ? Color.secondary:.black).frame(maxWidth:.infinity,minHeight:38)
             }.buttonStyle(.borderedProminent).tint(.mint)
              .disabled((selection.map{!ids.contains($0)} ?? true) || library.locked).padding().background(.bar)
         }

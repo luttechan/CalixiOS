@@ -48,6 +48,8 @@ struct StudioEditor:View {
     @State private var pickRange=false
     @State private var rangeToPick=""
     @State private var importing=false
+    @State private var acquiring=false
+    @State private var captured:ReaderBytes?
     @State private var needsPassword=false
     @State private var pass=""
     @State private var pending:ReaderBytes?
@@ -90,26 +92,23 @@ struct StudioEditor:View {
         default:return plan.pages
         }
     }
-    private func append(_ item:ReaderBytes,password:String="") {
+    private func append(_ item:ReaderBytes,password:String="",insert:Bool=false) {
         do {
             let doc=try item.document(password)
             guard doc.allowsCopying,doc.allowsDocumentAssembly else {throw StudioIssue.restricted}
             if sources[item.hash]==nil && sources.values.reduce(item.data.count,{$0+$1.bytes.data.count})>512*1024*1024 {throw StudioIssue.tooLarge}
             let rows=FolioPage.pages(item.hash,count:doc.pageCount)
-            try plan.set(plan.pages+rows)
+            try plan.insert(rows,atSelection:insert)
             sources[item.hash]=StudioSource(bytes:item,password:password,marks:session.library.data.readerShelf?.books[item.hash]?.marks ?? [])
             documents[item.hash]=doc
-            plan.selected=Set(rows.map(\.id));pending=nil;dirty=true;pass=""
+            pending=nil;dirty=true;pass=""
         } catch StudioIssue.password {pending=item;pass="";needsPassword=true}
         catch {message=error.localizedDescription}
     }
     private func blank() {
         let paper=UIGraphicsPDFRenderer(bounds:CGRect(x:0,y:0,width:595,height:842))
         let bytes=paper.pdfData {c in c.beginPage();UIColor.white.setFill();UIRectFill(CGRect(x:0,y:0,width:595,height:842))}
-        let after=(plan.pages.lastIndex(where:{plan.selected.contains($0.id)}) ?? plan.pages.count-1)+1
-        let n=plan.pages.count
-        append(ReaderBytes(data:bytes,title:"빈 쪽"))
-        if plan.pages.count>n {attempt{try plan.move(IndexSet(integer:n),to:after)}}
+        append(ReaderBytes(data:bytes,title:"빈 쪽"),insert:true)
     }
     private func pick(_ id:UUID) {
         if plan.selected.contains(id) {plan.selected.remove(id)} else {plan.selected.insert(id)}
@@ -190,6 +189,7 @@ struct StudioEditor:View {
                 Button{plan.redo()}label:{Image(systemName:"arrow.uturn.forward")}.disabled(!plan.canRedo).accessibilityLabel("다시 실행")
                 Menu {
                     Button("PDF 병합",systemImage:"doc.badge.plus"){importing=true}
+                    Button("사진 또는 스캔",systemImage:"doc.viewfinder"){acquiring=true}
                     Button("빈 쪽 삽입",systemImage:"plus.rectangle"){blank()}
                 }label:{Image(systemName:"plus.circle.fill").font(.title2)}.accessibilityLabel("쪽 추가")
             }.buttonStyle(ReaderButton()).padding(.horizontal)
@@ -296,6 +296,9 @@ struct StudioEditor:View {
                 Button("적용",action:applyCrop).buttonStyle(.borderedProminent).tint(Color(red:0.23,green:0.30,blue:0.76)).foregroundStyle(.white)
             }.padding(24).presentationDetents([.height(210)])
         }
+        .sheet(isPresented:$acquiring,onDismiss:{
+            if let captured {self.captured=nil;append(captured,insert:true)}
+        }){PageCapture(inserting:true){captured=$0}}
         .fileImporter(isPresented:$importing,allowedContentTypes:[.pdf]) { r in
             guard let url=try? r.get() else {return}
             Task {

@@ -23,6 +23,23 @@ enum StudioChecks {
         return ReaderBytes(data:pdf,title:title)
     }
     static func test() throws {
+        let blue=UIGraphicsImageRenderer(size:CGSize(width:180,height:120)).jpegData(withCompressionQuality:0.9){ ctx in
+            UIColor.systemTeal.setFill();ctx.fill(CGRect(x:0,y:0,width:180,height:120))
+        }
+        let sheet=try ScannedSheet.prepare(blue)
+        let pages=try ScannedSheet.pdf([sheet,sheet],name:"Seminar",fitA4:true)
+        let inspected=try pages.document()
+        guard inspected.pageCount==2,let p0=inspected.page(at:0),p0.bounds(for:.mediaBox).size==CGSize(width:842,height:595),
+              (try? ScannedSheet.pdf([],name:"Empty",fitA4:false))==nil,
+              (try? ScannedSheet.pdf(Array(repeating:sheet,count:25),name:"Limit",fitA4:false))==nil,
+              (try? ScannedSheet.prepare(Data("BAD".utf8)))==nil else{throw Failure.failed("scan")}
+        var mix=FolioPlan(FolioPage.pages("first",count:4))
+        mix.selected=[mix.pages[1].id]
+        try mix.insert(FolioPage.pages(pages.hash,count:2),atSelection:true)
+        guard mix.pages.count==6,mix.pages[2].source==pages.hash,mix.pages[3].index==1,
+              mix.pages[4].source=="first",mix.pages[4].index==2,mix.picked.count==2 else{throw Failure.failed("insert")}
+        mix.undo()
+        guard mix.pages.count==4 else{throw Failure.failed("insertUndo")}
         let a=sample(count:304), b=sample("Methods",count:2)
         let pageSet=FolioPage.pages(a.hash,count:304)
         var plan=FolioPlan(pageSet)
