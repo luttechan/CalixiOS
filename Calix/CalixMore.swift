@@ -49,91 +49,274 @@ struct CalixMore: View {
         #endif
     }
 
+    @State private var query = ""
+    @State private var editing = false
+    @State private var draft: [DeskLink] = []
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var shortcuts: [DeskLink] {
+        DeskLink.visible(library.data.preferences.shortcutIDs, attendance: library.data.preferences.showAttendance)
+    }
+    private var results: [(name:String, rows:[DeskLink])] {
+        DeskLink.sections.compactMap { label, items in
+            let subset=items.filter{($0 != .attendance || library.data.preferences.showAttendance) && $0.matches(query)}
+            return subset.isEmpty ? nil : (label, subset)
+        }
+    }
+
     private var workspace: some View {
-        VesperPage {
-            group("학습") {
-                destination("시간표", "rectangle.split.3x3") { CalixTimetable(library: library) }
-                Divider().padding(.leading, 55)
-                destination("수강신청 계획표", "rectangle.grid.3x2") { EnrollmentAccess(library:library) }
-                Divider().padding(.leading, 55)
-                destination("체크리스트", "checklist") { CalixChecklist(library: library) }
-                Divider().padding(.leading, 55)
-                destination("학점 계산기", "graduationcap") { CalixGrades(library: library) }
-                if library.data.preferences.showAttendance {
-                    Divider().padding(.leading, 55)
-                    destination("출결", "checkmark.seal") { CalixAttendanceList(library: library) }
+        let sections=results
+        return VesperPage {
+            if query.trimmed.isEmpty { quickPanel }
+            ForEach(sections.indices, id:\.self) { n in
+                VesperSection(title: LocalizedStringKey(sections[n].name)) {
+                    VStack(spacing:0) {
+                        let rows=sections[n].rows
+                        ForEach(rows) { link in
+                            if link != rows.first { Divider().padding(.leading,55) }
+                            menuLink(link)
+                        }
+                    }.vesperSurface()
                 }
-                Divider().padding(.leading, 55)
-                destination("학교 동기화", "arrow.triangle.2.circlepath") { CalixCanvas(library: library) }
             }
-            group("학습 도구") {
-                destination("플래너", "book.pages") { StudyDesk(library: library) }
-                Divider().padding(.leading, 55)
-                destination("기록 카드", "square.on.square") { RecordStudio(library:library) }
-                destination("학습 통계", "chart.bar.xaxis") { StudyTrends(library: library) }
-                Divider().padding(.leading, 55)
-                destination("실전 모의고사", "timer.square") { ExamDesk(library: library) }
-                Divider().padding(.leading, 55)
-            }
-            group("연구") {
-                destination("연구실", "books.vertical") { PaperDesk(library: library) }
-                Divider().padding(.leading, 55)
-                destination("Calix Scholar", "function") {AcademicDesk(library:library,mode:.scholar)}
-                Divider().padding(.leading, 55)
-                destination("Calix Interpreter", "doc.richtext") { InterpreterDesk(library:library) }
-                Divider().padding(.leading, 55)
-                destination("Anki", "rectangle.stack.badge.play") { RecallDeck(library:library) }
-            }
-            group("별빛 과수원") {
-                destination("별빛 과수원", "leaf") { CottageDesk(library:library,garden:true) }
-                Divider().padding(.leading, 55)
-                destination("소꿉집", "house") { CottageDesk(library:library) }
-            }
-            group("기록") {
-                destination("집중 음악", "waveform") { SoundDesk(library:library) }
-                destination("집중 타이머", "timer") { CalixStudy(library: library) }
-                Divider().padding(.leading, 55)
-                destination("일기장", "book.closed") { CalixDiary(library: library, secret: false) }
-                Divider().padding(.leading, 55)
-                destination("비밀 일기", "lock.doc") { CalixDiary(library: library, secret: true) }
-            }
-            group("Calix") {
-                destination("CalixCloud", "icloud") { MobileCloudView(library: library) }
-                Divider().padding(.leading, 55)
-                destination("Aurora 연동", "laptopcomputer.and.iphone") { AuroraLinkView(library: library) }
-                Divider().padding(.leading, 55)
-                destination("설정", "gearshape") { CalixSettings(library: library) }
-                if library.data.preferences.lockOnBackground {
-                    Divider().padding(.leading, 55)
-                    Button { library.locked = true } label: { Label("지금 잠금", systemImage: "lock").padding(14) }
-                }
+            if sections.isEmpty { ContentUnavailableView.search(text:query) }
+            if library.data.preferences.lockOnBackground && query.trimmed.isEmpty {
+                Button { library.locked = true } label: {
+                    Label("지금 잠금",systemImage:"lock").padding(14).frame(maxWidth:.infinity)
+                }.vesperSurface()
             }
         }
         .navigationTitle("더 보기")
-    }
-
-    private func group<Content: View>(_ title: LocalizedStringKey, @ViewBuilder content: () -> Content) -> some View {
-        VesperSection(title: title) { VStack(spacing: 0, content: content).vesperSurface() }
-    }
-
-    private func destination<Content: View>(_ title: LocalizedStringKey, _ symbol: String, @ViewBuilder content: () -> Content) -> some View {
-        NavigationLink(destination: content) {
-            HStack(spacing: 10) {
-                Image(systemName: symbol)
-                    .frame(width: 33, height: 33)
-                    .foregroundStyle(library.data.preferences.theme.accent)
-                    .background(library.data.preferences.theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 9))
-                Text(title).font(.subheadline.weight(.semibold))
-                Spacer()
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+        .navigationDestination(for: DeskLink.self) { destination($0) }
+        .searchable(text:$query,placement:.navigationBarDrawer(displayMode:.always),prompt:"메뉴 검색")
+        .scrollDismissesKeyboard(.interactively)
+        .toolbar {
+            ToolbarItemGroup(placement:.topBarTrailing) {
+                NavigationLink(value: DeskLink.cloud) {
+                    Image(systemName: "icloud")
+                }.accessibilityLabel("CalixCloud")
+                NavigationLink(value: DeskLink.settings) {
+                    Image(systemName: "gearshape")
+                }.accessibilityLabel("설정")
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(VesperPressStyle())
+        .sheet(isPresented:$editing) { ShortcutEdit(library:library,entries:$draft) }
+        #if DEBUG
+        .onAppear {
+            if CalixScreenshot.page=="pins" { draft=shortcuts; editing=true }
+            if CalixScreenshot.page=="find" { query="사진" }
+        }
+        #endif
+    }
+
+    private var quickPanel: some View {
+        VStack(spacing:10) {
+            HStack {
+                Text("바로 가기").font(.headline.weight(.bold)).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("편집") { draft=shortcuts; editing=true }.font(.subheadline.weight(.medium))
+                    .padding(.leading,8).frame(minHeight:36)
+            }
+            if !shortcuts.isEmpty {
+                LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:9),count:typeSize.isAccessibilitySize ? 1:2),spacing:9) {
+                    ForEach(shortcuts) { link in
+                        NavigationLink(value: link) {
+                            HStack(spacing:9) {
+                                Image(systemName:link.detail.symbol).imageScale(.large)
+                                    .symbolRenderingMode(.hierarchical).foregroundStyle(link.tint)
+                                    .frame(width:28,height:32)
+                                Text(LocalizedStringKey(link.detail.name)).font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.primary).multilineTextAlignment(.leading).minimumScaleFactor(0.92)
+                                Spacer(minLength:0)
+                            }
+                            .padding(.horizontal,12).padding(.vertical,5)
+                            .frame(maxWidth:.infinity,minHeight:64)
+                            .background(link.tint.opacity(0.13),in:.rect(cornerRadius:16))
+                            .overlay { RoundedRectangle(cornerRadius:16).stroke(link.tint.opacity(0.22)) }
+                            .contentShape(Rectangle())
+                        }.buttonStyle(VesperPressStyle())
+                    }
+                }
+            }
+        }
+    }
+
+    private func menuLink(_ item:DeskLink) -> some View {
+        NavigationLink(value:item) {
+            HStack(spacing:10) {
+                Image(systemName:item.detail.symbol)
+                    .frame(width:33,height:33)
+                    .foregroundStyle(library.data.preferences.theme.accent)
+                    .background(library.data.preferences.theme.accent.opacity(0.12),in:RoundedRectangle(cornerRadius:9))
+                Text(LocalizedStringKey(item.detail.name)).font(.subheadline.weight(.semibold))
+                Spacer()
+                Image(systemName:"chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            }.padding(.horizontal,12).padding(.vertical,8).contentShape(Rectangle())
+        }.buttonStyle(VesperPressStyle())
+    }
+
+    @ViewBuilder private func destination(_ item:DeskLink) -> some View {
+        switch item {
+        case .timetable: CalixTimetable(library:library)
+        case .plans: EnrollmentAccess(library:library)
+        case .checklist: CalixChecklist(library:library)
+        case .grades: CalixGrades(library:library)
+        case .attendance: CalixAttendanceList(library:library)
+        case .canvas: CalixCanvas(library:library)
+        case .planner: StudyDesk(library:library)
+        case .timer: CalixStudy(library:library)
+        case .music: SoundDesk(library:library)
+        case .trends: StudyTrends(library:library)
+        case .exam: ExamDesk(library:library)
+        case .recall: RecallDeck(library:library)
+        case .lab: PaperDesk(library:library)
+        case .reader: InterpreterDesk(library:library)
+        case .scholar: AcademicDesk(library:library,mode:.scholar)
+        case .orchard: CottageDesk(library:library,garden:true)
+        case .cottage: CottageDesk(library:library)
+        case .card: RecordStudio(library:library)
+        case .journal: CalixDiary(library:library,secret:false)
+        case .secret: CalixDiary(library:library,secret:true)
+        case .cloud: MobileCloudView(library:library)
+        case .aurora: AuroraLinkView(library:library)
+        case .settings: CalixSettings(library:library)
+        }
     }
 }
+
+// Keep stable menu IDs in each device's encrypted preferences.
+private enum DeskLink: String, CaseIterable, Identifiable, Hashable {
+    case timetable, plans, checklist, grades, attendance, canvas, planner, timer, music, trends, exam, recall, lab, reader, scholar, orchard, cottage, card, journal, secret, cloud, aurora, settings
+    var id: String { rawValue }
+    var detail: (name: String, symbol: String, terms: String) {
+        switch self {
+        case .timetable: ("시간표", "rectangle.split.3x3", "Timetable 時間割 academic timetable 강의 교시 학기")
+        case .plans: ("수강신청 계획표", "rectangle.grid.3x2", "Course planning 履修計画 BUFS 부산외대 졸업 사정 연도")
+        case .checklist: ("체크리스트", "checklist", "Checklist チェックリスト 할 일 오늘 해야 할 일 todo 과제 복습")
+        case .grades: ("학점 계산기", "graduationcap", "GPA calculator 成績計算 성적 이수 GPA 평점 학기")
+        case .attendance: ("출결", "checkmark.seal", "Attendance 出欠 출석 지각 결석")
+        case .canvas: ("학교 동기화", "arrow.triangle.2.circlepath", "Campus sync 大学との同期 학교 계정 canvas 이클래스 LearningX")
+        case .planner: ("플래너", "book.pages", "Planner プランナー 계획 메모 오늘의 한 줄 한줄 독서 책 식사 식단 영양 칼로리 혈당 혈압 수면 약 복약 건강 사진 달력 공부 목표 습관")
+        case .timer: ("집중 타이머", "timer", "Focus timer 集中タイマー 휴식 뽀모도로 타이머 기록 Pomodoro 공부 스톱워치")
+        case .music: ("집중 음악", "waveform", "Focus audio 集中サウンド 비 소리 백색소음 음악 재생 음원")
+        case .trends: ("학습 통계", "chart.bar.xaxis", "Study stats 学習統計 학습량 집중량 그래프")
+        case .exam: ("실전 모의고사", "timer.square", "Mock exams 模擬試験 시험 수능 가채점 OMR TOEIC TOEFL IELTS HSK JLPT")
+        case .recall: ("Anki", "rectangle.stack.badge.play", "Anki 덱 안키 단어장 암기 복습")
+        case .lab: ("연구실", "books.vertical", "Research library 研究室 논문 문헌 arxiv DOI 연구 노트 연구실 파일 PDF")
+        case .reader: ("Calix Interpreter", "doc.richtext", "Calix Interpreter pdf 편집 뷰어 편집기 편집 병합 인쇄 열람 통번역 번역 주석 OCR 단어장 EPUB DOCX 스캔 서재")
+        case .scholar: ("Calix Scholar", "function", "Calix Scholar 계산기 함수 그래프 물리 화학 언어학 통사 분석 수학 공학 통계")
+        case .orchard: ("별빛 과수원", "leaf", "Starlight Orchard 星明かりの果樹園 과수원 호감도 과일 호감도 캐릭터 키우기 칭호 배지 가나 클로네")
+        case .cottage: ("소꿉집", "house", "Cottage 小さなお家 달빛 상자 별의 항로 합성 가구 인테리어 지도 아이템 별빛 강화")
+        case .card: ("기록 카드", "square.on.square", "Study cards 記録カード 스토리 사진 공유 인스타")
+        case .journal: ("일기장", "book.closed", "Diary 日記帳 하루 일기")
+        case .secret: ("비밀 일기", "lock.doc", "Private diary 秘密の日記 잠금 비밀일기")
+        case .cloud: ("CalixCloud", "icloud", "CalixCloud 동기화 사진 전송 받기 기기 연동 계정 클라우드 캘릭스클라우드 사진 보내기 휴대폰")
+        case .aurora: ("Aurora 연동", "laptopcomputer.and.iphone", "Connect to Aurora Auroraと連携 컴퓨터 PC 와이파이 직접 QR 기기 연결")
+        case .settings: ("설정", "gearshape", "Settings 設定 어시스턴트 잠금 설정 시계 테마 위젯 알림 보안 프로필 가나 클로네")
+        }
+    }
+
+    static let sections: [(String, [DeskLink])] = [
+        ("학습", [.timetable, .plans, .checklist, .grades, .attendance, .canvas]),
+        ("학습 도구", [.planner, .timer, .music, .trends, .exam, .recall]),
+        ("연구", [.lab, .reader, .scholar]),
+        ("별빛 과수원", [.orchard, .cottage]),
+        ("기록", [.card, .journal, .secret]),
+        ("Calix", [.cloud, .aurora, .settings]),
+    ]
+    static let standard: [DeskLink] = [.planner, .timer, .reader, .orchard]
+
+    static func visible(_ saved: [String]?, attendance: Bool) -> [DeskLink] {
+        guard let saved else { return standard }
+        var rows = [DeskLink]()
+        for key in saved {
+            guard let item = DeskLink(rawValue: key), !rows.contains(item), attendance || item != .attendance else { continue }
+            rows.append(item)
+            if rows.count == 4 { break }
+        }
+        return rows
+    }
+
+    func matches(_ query: String) -> Bool {
+        let key = query.filter { !$0.isWhitespace }
+        return key.isEmpty || (detail.name + " " + detail.terms).filter { !$0.isWhitespace }.localizedCaseInsensitiveContains(key)
+    }
+    var tint: Color {
+        switch self {
+        case .lab, .reader, .scholar, .cloud: .teal
+        case .planner, .card, .cottage, .journal: .orange
+        case .orchard, .canvas, .grades: .green
+        case .music, .recall, .aurora: .blue
+        default: .purple
+        }
+    }
+}
+
+private struct ShortcutEdit: View {
+    let library: CalixLibrary
+    @Binding var entries: [DeskLink]
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(entries) { item in
+                        Label(LocalizedStringKey(item.detail.name), systemImage: item.detail.symbol)
+                    }
+                    .onMove { entries.move(fromOffsets: $0, toOffset: $1) }
+                    .onDelete { entries.remove(atOffsets: $0) }
+                } header: {
+                    HStack {
+                        Text("바로 가기")
+                        Spacer()
+                        Text("\(entries.count) / 4").monospacedDigit()
+                    }
+                }
+                Section {
+                    ForEach(DeskLink.allCases.filter { !entries.contains($0) && ($0 != .attendance || library.data.preferences.showAttendance) }) { item in
+                        Button { entries.append(item) } label: {
+                            HStack {
+                                Image(systemName:"plus.circle.fill").foregroundStyle(entries.count < 4 ? Color.green : .secondary)
+                                Text(LocalizedStringKey(item.detail.name)).foregroundStyle(.primary)
+                                Spacer()
+                            }.frame(minHeight:30).contentShape(Rectangle())
+                        }.disabled(entries.count >= 4)
+                    }
+                } header: { Text("모든 메뉴") }
+                Button("기본 구성으로 재설정") { entries = DeskLink.standard }
+            }
+            .environment(\.editMode, .constant(.active))
+            .navigationTitle("바로 가기 편집")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("취소") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("완료") {
+                        let value = entries.map(\.rawValue)
+                        if library.update({ $0.preferences.shortcutIDs = value }) { dismiss() }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#if DEBUG
+enum MenuChecks {
+    private enum Failure: Error { case order, routing, filter }
+    static func test() throws {
+        let all=DeskLink.sections.flatMap{$0.1}
+        guard Set(all)==Set(DeskLink.allCases),Set(all).count==all.count else{throw Failure.routing}
+        let custom=["attendance","reader","reader","retired","lab","planner","timer","cloud"]
+        guard DeskLink.visible(custom, attendance:false)==[.reader,.lab,.planner,.timer],
+              DeskLink.visible(nil,attendance:false)==DeskLink.standard,
+              DeskLink.visible([],attendance:true).isEmpty else{throw Failure.order}
+        guard DeskLink.cloud.matches("사진 전송"), DeskLink.reader.matches("PDF 편집"),
+              DeskLink.lab.matches("arXiv"),DeskLink.cottage.matches("가구"),
+              DeskLink.timer.matches("Pomodoro"),DeskLink.orchard.matches("果樹園") else{throw Failure.filter}
+    }
+}
+#endif
 
 #if DEBUG
 private struct CampusSyncPreview: View {

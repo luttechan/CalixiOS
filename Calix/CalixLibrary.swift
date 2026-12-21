@@ -181,6 +181,7 @@ enum CalixTheme: String, Codable, Identifiable, CaseIterable {
 }
 
 struct CalixPreferences: Codable {
+    var shortcutIDs: [String]?
     var widgetSummary: Bool?
     var studyAlerts: Bool?
     var medicationAlerts: Bool?

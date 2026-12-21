@@ -13,7 +13,11 @@ enum PhotoIssue:String,Error {
 }
 enum PhotoWork:Sendable {
     case receive
-    case send(String, UUID)
+    case send(String, [UUID])
+}
+struct PhotoInterruption:Error {
+    let count,total:Int
+    let reason:String
 }
 struct PhotoHead:Decodable,Sendable {
     let id,sender:String
@@ -172,21 +176,38 @@ struct PhotoRelay {
     @MainActor func perform(_ work:PhotoWork,_ library:any PrintAccount,progress:(String)->Void)async throws->String{
         try await retry(library)
         switch work {
-        case .send(let day,let id):
-            guard library.data.studyPrints?[day]?.contains(id)==true,day<=deskDate(Date()) else{throw PhotoIssue.date}
-            let local=line
-            let packet=try await Task.detached(priority:.userInitiated){
-                var bytes=try vault.read(id)
-                if bytes.count+38>PhotoChannel.limit{bytes=try CalixDisk.jpeg(bytes,limit:1440)}
-                return try local.seal(day:day,photo:bytes)
-            }.value
-            try verify(library)
-            guard library.data.studyPrints?[day]?.contains(id)==true else{throw PhotoIssue.image}
-            do{
-                let ok:Bool=try await call("put",["p_id":packet.id,"p_sender":PhotoChannel.here,"p_body":packet.body])
-                guard ok else{throw ExchangeIssue.network}
-            }catch ExchangeIssue.outdated{return "이미 Aurora에서 수신 대기 중인 사진입니다."}
-            return "전송 완료. Aurora에서 수신 대기 중입니다."
+        case .send(let day,let ids):
+            guard (1...4).contains(ids.count),Set(ids).count==ids.count,
+                  let rows=library.data.studyPrints?[day],ids.allSatisfy(rows.contains),
+                  day<=deskDate(Date()) else{throw PhotoIssue.date}
+            var queued=0,existing=0
+            for (offset,id) in ids.enumerated() {
+                try verify(library)
+                progress("사진 보내는 중  \(offset+1) / \(ids.count)")
+                do {
+                    let local=line
+                    let packet=try await Task.detached(priority:.userInitiated){
+                        try autoreleasepool {
+                            var bytes=try vault.read(id)
+                            if bytes.count+38>PhotoChannel.limit{bytes=try CalixDisk.jpeg(bytes,limit:1440)}
+                            return try local.seal(day:day,photo:bytes)
+                        }
+                    }.value
+                    try verify(library)
+                    guard library.data.studyPrints?[day]?.contains(id)==true else{throw PhotoIssue.image}
+                    do {
+                        let ok:Bool=try await call("put",["p_id":packet.id,"p_sender":PhotoChannel.here,"p_body":packet.body])
+                        guard ok else{throw ExchangeIssue.network}
+                        queued+=1
+                    }catch ExchangeIssue.outdated{existing+=1}
+                }catch{
+                    try verify(library)
+                    if queued+existing==0{throw error}
+                    let reason=(error as? PhotoIssue)?.rawValue ?? (error as? ExchangeIssue)?.rawValue ?? "연결을 확인하세요."
+                    throw PhotoInterruption(count:queued+existing,total:ids.count,reason:reason)
+                }
+            }
+            return existing==0 ? "Aurora에서 수신 대기 중인 사진 \(queued)장" : "전송 \(queued)장, 이미 대기 중인 사진 \(existing)장"
         case .receive:
             let items:[PhotoHead]=try await call("list",[:])
             guard items.count<=48 else{throw PhotoIssue.large}

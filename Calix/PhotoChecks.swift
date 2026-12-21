@@ -65,8 +65,22 @@ enum PhotoChecks {
         mock.pending=true
         _=try await relay.perform(.receive,reloaded){_ in}
         guard files.count==1,!mock.pending,reloaded.data.studyPrints?[sample.day]?.count==1 else{throw PhotoIssue.image}
-        _=try await relay.perform(.send(sample.day,id),reloaded){_ in}
+        _=try await relay.perform(.send(sample.day,[id]),reloaded){_ in}
         guard files.count==1,mock.calls.last=="put" else{throw PhotoIssue.image}
+        let second=UUID()
+        reloaded.data.studyPrints?[sample.day]=[id,second]
+        let before=mock.calls.count
+        do{_=try await relay.perform(.send(sample.day,[id,id]),reloaded){_ in};throw PhotoIssue.image}
+        catch PhotoIssue.date{}
+        guard mock.calls.count==before else{throw PhotoIssue.image}
+        do{_=try await relay.perform(.send(sample.day,[id,second]),reloaded){_ in};throw PhotoIssue.image}
+        catch let failure as PhotoInterruption{
+            guard failure.count==1,failure.total==2 else{throw PhotoIssue.image}
+        }
+        files[second]=sample.photo
+        _=try await relay.perform(.send(sample.day,[id,second]),reloaded){_ in}
+        guard mock.calls.suffix(2).allSatisfy({$0=="put"}) else{throw PhotoIssue.image}
+        files[second]=nil
         mock.pending=true
         reloaded.data.studyPrints?[sample.day]=(1...6).map{_ in UUID()}
         _=try await relay.perform(.receive,reloaded){_ in}

@@ -5,7 +5,7 @@ struct PhotoTransferDesk:View {
     let deliver:(PhotoWork)->Void
     @Environment(\.dismiss) private var dismiss
     @State private var day=""
-    @State private var selection:UUID?
+    @State private var selection:Set<UUID> = []
     @State private var thumbs:[UUID:UIImage]=[:]
     @State private var loaded=false
     private var days:[String]{(library.data.studyPrints ?? [:]).compactMap{ $0.value.isEmpty ? nil:$0.key }.sorted(by:>)}
@@ -13,12 +13,12 @@ struct PhotoTransferDesk:View {
     private var grid:[GridItem]{[GridItem(.adaptive(minimum:122,maximum:208),spacing:12)]}
     private func load()async{
         let ids=self.ids
-        loaded=false;thumbs=[:];selection=nil
+        loaded=false;thumbs=[:];selection.removeAll()
         #if DEBUG
         if CalixScreenshot.page=="photo" {
             let pictures=["route-clearing.png","route-creation-stars.webp","route-reentry.png","route-creation-garden.webp"]
             for (id,name) in zip(ids,pictures){thumbs[id]=CottagePictures.fetch(name,maxWidth:480)}
-            selection=ids.first
+            selection=Set(ids.prefix(2))
             loaded=true
             return
         }
@@ -42,15 +42,18 @@ struct PhotoTransferDesk:View {
                     ForEach(days,id:\.self){key in Text(key).tag(key)}
                 }.pickerStyle(.menu).tint(.mint)
                 Spacer()
-                Text("\(ids.count)장").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                Text("\(selection.count) / 4").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
             }.padding(.horizontal,6).frame(minHeight:48)
              .background(.quaternary,in:RoundedRectangle(cornerRadius:16))
             if !loaded{ProgressView().frame(height:160)}
             else{
                 LazyVGrid(columns:grid,spacing:12){
                     ForEach(Array(ids.enumerated()),id:\.element){index,id in
-                        let chosen=selection==id
-                        Button{selection=chosen ? nil:id}label:{
+                        let chosen=selection.contains(id)
+                        Button{
+                            if chosen {selection.remove(id)}
+                            else if selection.count<4 {selection.insert(id)}
+                        }label:{
                             Color.secondary.opacity(0.1).aspectRatio(1,contentMode:.fit)
                                 .overlay{
                                     if let thumb=thumbs[id]{Image(uiImage:thumb).resizable().scaledToFill()}
@@ -63,10 +66,12 @@ struct PhotoTransferDesk:View {
                                         .padding(10)
                                 }
                                 .overlay(RoundedRectangle(cornerRadius:18).strokeBorder(chosen ? Color.mint:.clear,lineWidth:3))
-                        }.buttonStyle(.plain).disabled(thumbs[id]==nil)
+                        }.buttonStyle(.plain).disabled(thumbs[id]==nil || (!chosen && selection.count>=4))
+                         .opacity(!chosen && selection.count>=4 ? 0.45:1)
                          .accessibilityLabel("\(index+1)번째 사진").accessibilityAddTraits(chosen ? [.isSelected]:[])
                     }
                 }
+                if ids.count>4{Text("Aurora는 하루에 4장까지 저장합니다.").font(.footnote).foregroundStyle(.secondary)}
                 if ids.count>thumbs.count{Text("일부 사진을 읽을 수 없습니다.").foregroundStyle(.orange).font(.footnote)}
             }
         }
@@ -82,12 +87,13 @@ struct PhotoTransferDesk:View {
         }
         .safeAreaInset(edge:.bottom){
             Button{
-                guard let selection,ids.contains(selection) else{return}
-                deliver(.send(day,selection));dismiss()
+                let chosen=ids.filter(selection.contains)
+                guard !chosen.isEmpty,chosen.count==selection.count else{return}
+                deliver(.send(day,chosen));dismiss()
             }label:{
-                Label("선택한 사진 보내기",systemImage:"arrow.up.circle.fill").font(.headline).foregroundStyle(selection==nil ? Color.secondary:.black).frame(maxWidth:.infinity,minHeight:38)
+                Label("선택한 사진 보내기",systemImage:"arrow.up.circle.fill").font(.headline).foregroundStyle(selection.isEmpty ? Color.secondary:.black).frame(maxWidth:.infinity,minHeight:38)
             }.buttonStyle(.borderedProminent).tint(.mint)
-             .disabled((selection.map{!ids.contains($0)} ?? true) || library.locked).padding().background(.bar)
+             .disabled(!loaded || selection.isEmpty || !selection.isSubset(of:Set(ids)) || library.locked).padding().background(.bar)
         }
         .navigationTitle("캘린더 사진").navigationBarTitleDisplayMode(.inline)
         .toolbar{ToolbarItem(placement:.cancellationAction){Button("닫기"){dismiss()}}}

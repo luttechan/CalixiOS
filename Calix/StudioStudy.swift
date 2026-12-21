@@ -239,7 +239,7 @@ struct StudioStudy:View {
         Section {
             if mode == .ocr {
                 Picker("언어",selection:$lang) {
-                    Text("한국어 + 일본어 + 영어").tag("auto")
+                    Text("한/일/영").accessibilityLabel("한국어, 일본어, 영어").tag("auto")
                     Text("한국어").tag("ko-KR");Text("日本語").tag("ja-JP");Text("English").tag("en-US")
                 }
             } else if !session.selecting.isEmpty {Toggle("선택한 구절만",isOn:$selectedOnly)}

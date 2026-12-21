@@ -288,7 +288,7 @@ struct MobileCloudView: View {
                 Toggle("이 iPhone에서 로그인 유지",isOn:$keep).tint(.mint)
             }
         }footer:{
-            if !bound{Text("Aurora 설정 → 기기 동기화 → Vesper 동기화")}
+            if !bound{Text("Aurora 설정 → 기기 연동 → Vesper 동기화")}
         }.disabled(job != nil)
     }
     private func forget(){
@@ -437,6 +437,8 @@ struct MobileCloudView: View {
                 }
                 result = "전송 완료. Aurora에서 Vesper 동기화를 실행하세요."
                 if link.conflicts > 0 { result += " 충돌 \(link.conflicts)건" }
+            } catch let pause as PhotoInterruption {
+                issue="전송 확인 \(pause.count) / \(pause.total)장\n"+pause.reason
             } catch let error as PhotoIssue { issue=error.rawValue }
             catch let error as ExchangeIssue { issue = error.rawValue }
             catch is CancellationError { issue = "동기화 취소" }

@@ -66,6 +66,7 @@ enum CalixScreenshot {
         """
         let report: String
         do {
+            try MenuChecks.test()
             try await PhotoChecks.test()
             try RecallChecks.test()
             try MailChecks.test()
@@ -479,7 +480,7 @@ enum CalixScreenshot {
         case "deadlines", "deadlines-light", "deadlines-large": 1
         case "calendar": 2
         case "courses": 3
-        case "more", "aurora-link", "timetable", "checklist", "grades", "study", "settings", "syncing", "attendance", "journal", "secret", "desk", "trends", "exam", "papers", "epub", "interpreter", "editor", "review", "pdfindex", "orchard", "cloud", "cottage", "garden", "atelier", "interior", "loot", "cottage-map", "craft", "forge", "souvenir", "assistant-choice", "cocoa", "paper-setup", "sitting", "omr", "lab-map", "lab-note", "plans", "scholar", "diet", "remedy", "month", "card", "petcard", "clock", "studying", "rest", "radio", "anki", "conflict", "closet", "medals", "vista", "photo", "scan", "shelf", "ocr", "export": 4
+        case "more", "pins","find","menus-en","menus-ja", "aurora-link", "timetable", "checklist", "grades", "study", "settings", "syncing", "attendance", "journal", "secret", "desk", "trends", "exam", "papers", "epub", "interpreter", "editor", "review", "pdfindex", "orchard", "cloud", "cottage", "garden", "atelier", "interior", "loot", "cottage-map", "craft", "forge", "souvenir", "assistant-choice", "cocoa", "paper-setup", "sitting", "omr", "lab-map", "lab-note", "plans", "scholar", "diet", "remedy", "month", "card", "petcard", "clock", "studying", "rest", "radio", "anki", "conflict", "closet", "medals", "vista", "photo", "scan", "shelf", "ocr", "export": 4
         default: 0
         }
     }
@@ -493,6 +494,8 @@ enum CalixScreenshot {
         }
         var result = CalixData()
         result.preferences.nickname = "Vesper Test"
+        if page=="menus-en"{result.preferences.language="en"}
+        if page=="menus-ja"{result.preferences.language="ja"}
         result.preferences.department = "컴퓨터공학과"
         result.preferences.studentNumber = "202600001"
         result.preferences.theme = page == "deadlines-light" ? .glacier : .vesper
