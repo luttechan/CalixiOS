@@ -274,7 +274,7 @@ struct CampusSyncStatus: View {
                     .accessibilityHidden(true)
                 VStack(spacing: 8) {
                     Text("동기화 중").font(.title.weight(.bold)).accessibilityAddTraits(.isHeader)
-                    Text("화면을 전환하지 마십시오. 동기화중입니다.")
+                    Text("완료될 때까지 이 화면을 열어 두세요.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }

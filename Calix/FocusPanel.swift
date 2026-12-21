@@ -5,6 +5,15 @@ struct CalixStudy:View {
     @Environment(\.vesperTheme) private var theme
     @Environment(\.locale) private var locale
     @State private var setup:FocusLabel
+    @State private var alternateTitle = ""
+    @FocusState private var typingTitle: Bool
+    private var studyMode: Binding<String> {
+        Binding(get: { setup.mode }, set: { next in
+            var draft = setup
+            draft.chooseMode(next, alternateTitle: &alternateTitle)
+            setup = draft
+        })
+    }
     @State private var expand=false
     @State private var detail=false
     @State private var setting=false
@@ -30,7 +39,7 @@ struct CalixStudy:View {
         return (events.map(\.title)+tasks.map(\.title)).filter{!$0.isEmpty && seen.insert($0).inserted}
     }
     @ViewBuilder private var settings:some View{
-        Picker("학습 유형",selection:$setup.mode){
+        Picker("학습 유형",selection:studyMode){
             Text("뽀모도로").tag("timer");Text("개인 학습").tag("open");Text("과제").tag("task")
         }.pickerStyle(.segmented)
         if setup.mode=="timer"{
@@ -43,15 +52,41 @@ struct CalixStudy:View {
             }
         }
         let assignment=setup.mode=="task"
-        let names=assignment ? todo:choices
-        HStack(spacing:10){
-            TextField(assignment ? "과제명":"과목명 (선택)",text:Binding(get:{setup.title},set:{setup.title=String($0.prefix(160))}))
-                .textFieldStyle(.roundedBorder)
-            if !names.isEmpty{
-                Menu{
-                    ForEach(names,id:\.self){title in Button(title){setup.title=String(title.prefix(160))}}
-                }label:{Image(systemName:assignment ? "list.bullet.clipboard":"books.vertical").frame(width:42,height:44)}
-                    .accessibilityLabel(assignment ? "과제 선택":"과목 선택")
+        let names = assignment ? todo : choices
+        let hint = LocalizedStringKey(assignment ? "과제명" : "과목명 (선택)")
+        let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
+        HStack(spacing: 8) {
+            TextField(hint, text: Binding(get: { setup.title }, set: { setup.title = String($0.prefix(160)) }),
+                      prompt: Text(hint).foregroundColor(Color.primary.opacity(0.70)))
+                .focused($typingTitle)
+                .textFieldStyle(.plain)
+                .submitLabel(.done)
+                .font(.body)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 46)
+                .background(Color.primary.opacity(0.075), in: shape)
+                .overlay { shape.strokeBorder(typingTitle ? theme.accent : Color.secondary.opacity(0.28), lineWidth: 1).allowsHitTesting(false) }
+                .contentShape(shape)
+                .onTapGesture { typingTitle = true }
+            if !names.isEmpty {
+                Menu {
+                    ForEach(names, id: \.self) { title in
+                        Button {
+                            setup.title = String(title.prefix(160))
+                            typingTitle = false
+                        } label: {
+                            if title == setup.title { Label(title, systemImage: "checkmark") }
+                            else { Text(verbatim: title) }
+                        }
+                    }
+                } label: {
+                    Image(systemName: assignment ? "list.bullet.clipboard" : "books.vertical")
+                        .font(.body.weight(.medium)).foregroundStyle(theme.accent)
+                        .frame(width: 46, height: 46)
+                        .background(theme.accent.opacity(0.14), in: shape)
+                        .contentShape(shape)
+                }
+                .accessibilityLabel(LocalizedStringKey(assignment ? "과제 선택" : "과목 선택"))
             }
         }
         Toggle("복습",isOn:$setup.review)
@@ -105,7 +140,7 @@ struct CalixStudy:View {
                     }.padding(15)
                 }
                 if list.count>5 {
-                    Button(detail ? "접기":"모두 보기"){detail.toggle()}.padding(12)
+                    Button(LocalizedStringKey(detail ? "접기":"모두 보기")){detail.toggle()}.padding(12)
                 }
             }.vesperSurface()
         }
@@ -121,7 +156,6 @@ struct CalixStudy:View {
                 Button{editRest=setup.interval;setting=true}label:{Label("휴식 알림",systemImage:"bell.badge")}
             }
         }
-        .onChange(of:setup.mode){_,_ in setup.title=""}
         .sheet(isPresented:$setting){
             NavigationStack{
                 Form{

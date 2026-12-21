@@ -217,7 +217,7 @@
 "시작일 설정" = "Set start date";
 "시작일" = "Start date";
 "동기화 중" = "Syncing";
-"화면을 전환하지 마십시오. 동기화중입니다." = "Keep this screen open while syncing.";
+"완료될 때까지 이 화면을 열어 두세요." = "Keep this screen open while syncing.";
 "학교 화면 여는 중" = "Opening Canvas";
 "로그인 확인 중" = "Checking sign-in";
 "학교 계정으로 로그인" = "Sign in to Canvas";
@@ -1155,3 +1155,10 @@
 "아페이론" = "Apeiron";
 "압솔루툼" = "Absolutum";
 "%lld장" = "%lld";
+"과목명 (선택)" = "Subject (optional)";
+"과제명" = "Assignment title";
+"과목 선택" = "Choose a subject";
+"과제 선택" = "Choose an assignment";
+"집중 %lld분" = "Focus for %lld min";
+"접기" = "Collapse";
+"모두 보기" = "Show all";

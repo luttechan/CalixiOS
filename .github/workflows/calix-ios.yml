@@ -63,6 +63,7 @@ jobs:
           echo "iPhone 13: $device"
           xcrun simctl boot "$device"
           xcrun simctl bootstatus "$device" -b
+          xcrun swiftc tests/ScreenReadiness.swift -o "$RUNNER_TEMP/check-preview"
           xcrun simctl install "$device" "$app"
           bundle_id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
           xcrun simctl launch "$device" "$bundle_id" -calix-smoke
@@ -131,7 +132,19 @@ jobs:
             esac
             number=$(printf '%02d' "$index")
             png="$RUNNER_TEMP/calix-artifacts/$number-$page.png"
-            xcrun simctl io "$device" screenshot "$png"
+            for attempt in 1 2 3; do
+              candidate="$RUNNER_TEMP/preview-$index-$attempt.png"
+              xcrun simctl io "$device" screenshot "$candidate"
+              if "$RUNNER_TEMP/check-preview" "$candidate"; then
+                cp "$candidate" "$png"
+                echo "Verified capture $png"
+                break
+              else
+                reason=$?
+                if [ "$reason" != 2 ] || [ "$attempt" = 3 ]; then exit "$reason"; fi
+                sleep 8
+              fi
+            done
             sips -g pixelWidth -g pixelHeight "$png" | grep -F 'pixelWidth: 1170'
             sips -g pixelWidth -g pixelHeight "$png" | grep -F 'pixelHeight: 2532'
           done

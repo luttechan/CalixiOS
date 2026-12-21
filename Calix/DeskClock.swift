@@ -5,6 +5,14 @@ struct DeskClock:View{
     let tier:Int
     var image:UIImage?
     var frozen:Date?
+    private var stillDate: Date? {
+        #if DEBUG
+        if let page = CalixScreenshot.page, ["clock", "home", "fruitwatch"].contains(page) {
+            return StudyZone.calendar.date(bySettingHour: 9, minute: 41, second: 0, of: .now)
+        }
+        #endif
+        return frozen
+    }
     private var code:String{
         if style.scene != "ink"{return style.scene}
         switch style.dial{case "orbit":return "night";case "orchard":return "garden";case "tide":return "ocean";case "sunset":return "rose";default:return "ink"}
@@ -60,7 +68,7 @@ struct DeskClock:View{
         ZStack{
             LinearGradient(colors:colors,startPoint:.topLeading,endPoint:.bottomTrailing)
                 .overlay{artwork}
-            if let frozen {DialFace(date:frozen,face:style.dial,tier:tier).padding(7)}
+            if let frozen = stillDate {DialFace(date:frozen,face:style.dial,tier:tier).padding(7)}
             else {
                 TimelineView(.periodic(from:.now,by:1)){moment in DialFace(date:moment.date,face:style.dial,tier:tier).padding(7)}
             }

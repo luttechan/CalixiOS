@@ -14,6 +14,13 @@ struct FocusLabel:Codable,Hashable {
     var interval=10
     var minutes=25
     var activity:String{var result="";result.unicodeScalars.append(contentsOf:title.trimmed.unicodeScalars.prefix(160));return result}
+
+    // Pomodoro and self-study share a subject. An assignment has its own draft.
+    mutating func chooseMode(_ next: String, alternateTitle: inout String) {
+        guard ["timer", "open", "task"].contains(next), mode != next else { return }
+        if (mode == "task") != (next == "task") { swap(&title, &alternateTitle) }
+        mode = next
+    }
 }
 extension CalixFocus {
     enum Status:String,Codable {case active,paused,rest}
@@ -175,6 +182,17 @@ extension CalixLibrary {
 #if DEBUG
 enum SessionChecks {
     static func test()throws{
+        var setup = FocusLabel(title: "통사론", review: true)
+        var alternate = ""
+        setup.chooseMode("timer", alternateTitle: &alternate)
+        guard setup.title == "통사론" && setup.mode == "timer" else { throw ExchangeIssue.key }
+        setup.chooseMode("task", alternateTitle: &alternate)
+        guard setup.title.isEmpty else { throw ExchangeIssue.key }
+        setup.title = "수형도 그리기"
+        setup.chooseMode("open", alternateTitle: &alternate)
+        guard setup.title == "통사론" else { throw ExchangeIssue.key }
+        setup.chooseMode("task", alternateTitle: &alternate)
+        guard setup.title == "수형도 그리기", setup.review else { throw ExchangeIssue.key }
         let start=Date(timeIntervalSince1970:15*3600-300)
         var f=CalixFocus(started:start,seconds:600)
         let stamp={ (s:Int) in start.addingTimeInterval(TimeInterval(s)) }
